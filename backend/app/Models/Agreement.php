@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Support\Facades\Log;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -318,6 +319,7 @@ class Agreement extends Model
         ]);
 
         self::linkVehicle($agreement);
+        self::clearSaleFieldsOnPurchase($agreement);
 
         //set agreement ID
         $request->request->add([
@@ -332,6 +334,8 @@ class Agreement extends Model
     }
 
     public static function updateAgreement($request, $agreement) {
+
+        $previousVehicleId = self::moveToSelectedVehicle($request, $agreement);
 
         switch ($request->agreement_type_id) {
             case 1:
@@ -389,10 +393,121 @@ class Agreement extends Model
         ]);
 
         self::linkVehicle($agreement);
+        self::clearSaleFieldsOnPurchase($agreement);
+
+        if ($previousVehicleId) {
+            self::releasePreviousVehicle($previousVehicleId, $agreement);
+        }
 
         self::generatePdf($agreement, $request);
 
         return $agreement;
+    }
+
+    /**
+     * When another existing vehicle is selected while editing a sales or purchase agreement,
+     * prepares the request so the agreement is saved on that vehicle, like on create.
+     * Returns the id of the previous vehicle, or null when the vehicle doesn't change.
+     */
+    private static function moveToSelectedVehicle($request, $agreement) {
+        $type = (int) $agreement->agreement_type_id;
+        $selectedId = (int) $request->vehicle_id;
+
+        if (!in_array($type, [1, 2], true) || !$selectedId) {
+            return null;
+        }
+
+        $currentId = (int) VehicleClient::whereKey($request->vehicle_client_id)->value('vehicle_id');
+
+        if (!$currentId || $selectedId === $currentId) {
+            return null;
+        }
+
+        $vehicle = Vehicle::find($selectedId);
+
+        // A different plate means the user is typing a new one, not using the selected vehicle
+        if (!$vehicle || strcasecmp((string) $vehicle->reg_num, (string) $request->reg_num) !== 0) {
+            return null;
+        }
+
+        $column = $type === 1 ? 'agreement_sale_id' : 'agreement_purchase_id';
+
+        if ($vehicle->supplier_id != $agreement->supplier_id || $vehicle->{$column} !== null) {
+            throw new HttpResponseException(response()->json([
+                'success' => false,
+                'feedback' => 'params_validation_failed',
+                'message' => 'Det valda fordonet kan inte kopplas till detta avtal.'
+            ], 400));
+        }
+
+        // vehicle_clients type 1 is the buyer and type 2 the seller. updateSales/updatePurchase fill it
+        $clientType = $type === 1 ? 1 : 2;
+        $vehicleClient = VehicleClient::where('vehicle_id', $vehicle->id)->where('type', $clientType)->first()
+            ?? VehicleClient::create(['vehicle_id' => $vehicle->id, 'type' => $clientType]);
+
+        $request->merge(['vehicle_client_id' => $vehicleClient->id]);
+
+        if ($type === 1) {
+            $vehicle->update(['state_id' => 12]);
+        } else {
+            $request->merge(['state_id' => $vehicle->state_id]);
+
+            if (!VehiclePayment::where('vehicle_id', $vehicle->id)->exists()) {
+                $request->merge(['vehicle_id' => $vehicle->id]);
+                VehiclePayment::createVehiclePayment($request);
+            }
+        }
+
+        return $currentId;
+    }
+
+    /**
+     * Unlinks the vehicle that no longer belongs to the agreement. A vehicle left without
+     * any sales agreement goes back to stock, the same as cancelling its sale.
+     */
+    private static function releasePreviousVehicle($vehicleId, $agreement) {
+        $vehicle = Vehicle::find($vehicleId);
+
+        if (!$vehicle) {
+            return;
+        }
+
+        $type = (int) $agreement->agreement_type_id;
+        $column = $type === 1 ? 'agreement_sale_id' : 'agreement_purchase_id';
+
+        $remainingId = self::where('agreement_type_id', $type)
+            ->whereHas('vehicle_client', fn ($query) => $query->where('vehicle_id', $vehicleId))
+            ->latest('id')
+            ->value('id');
+
+        Vehicle::whereKey($vehicleId)->update([$column => $remainingId]);
+
+        if ($type === 1 && !$remainingId) {
+            Vehicle::cancelVehicle($vehicle->fresh());
+        }
+    }
+
+    /**
+     * The purchase forms send the vehicle's sale data only so the vehicle keeps it,
+     * it must not be stored on the purchase agreement.
+     */
+    private static function clearSaleFieldsOnPurchase($agreement) {
+        if ((int) $agreement->agreement_type_id !== 2) {
+            return;
+        }
+
+        $agreement->update([
+            'sale_date' => null,
+            'iva_sale_amount' => null,
+            'iva_sale_exclusive' => null,
+            'discount' => null,
+            'total_sale' => null
+        ]);
+    }
+
+    // The purchase registration fee must not replace the one of the previous sale
+    private static function restoreSaleRegistrationFee($vehicleId, $registrationFee) {
+        Vehicle::whereKey($vehicleId)->update(['registration_fee' => $registrationFee]);
     }
 
     /**
@@ -929,8 +1044,16 @@ class Agreement extends Model
             ]);
 
         // A sold vehicle (12) keeps its state when its purchase agreement is created afterwards
-        $request->request->add(['state_id' => (int) $vehicle->state_id === 12 ? 12 : 10]);
+        $isSold = (int) $vehicle->state_id === 12;
+        $saleRegistrationFee = $vehicle->registration_fee;
+
+        $request->request->add(['state_id' => $isSold ? 12 : 10]);
         $vehicle->updateVehicle($request, $vehicle);
+
+        if ($isSold) {
+            self::restoreSaleRegistrationFee($vehicle->id, $saleRegistrationFee);
+        }
+
         $vehicle = Vehicle::with(['client_purchase'])->find($vehicle->id);
 
         //Set VehicleClient ID
@@ -964,7 +1087,14 @@ class Agreement extends Model
         }
 
         $vehicle = Vehicle::find($vehicleClient->vehicle_id);
+        $isSold = (int) $vehicle->state_id === 12;
+        $saleRegistrationFee = $vehicle->registration_fee;
+
         $vehicle->updateVehicle($vehicleRequest, $vehicle);
+
+        if ($isSold) {
+            self::restoreSaleRegistrationFee($vehicle->id, $saleRegistrationFee);
+        }
 
         //Update Vehicle Payment.
         $vehicle_payment = VehiclePayment::where('vehicle_id', $vehicle->id)->first();

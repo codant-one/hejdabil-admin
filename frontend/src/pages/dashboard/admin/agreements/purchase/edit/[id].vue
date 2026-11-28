@@ -225,7 +225,7 @@ async function fetchData() {
     if(Number(route.params.id) && route.name === 'dashboard-admin-agreements-purchase-edit-id') {
         isRequestOngoing.value = true
 
-        await agreementsStores.info()
+        await agreementsStores.info({ agreement_type_id: 2 })
 
         userData.value = JSON.parse(localStorage.getItem('user_data') || 'null')
         role.value = userData.value.roles[0].name
@@ -489,6 +489,9 @@ const applyVehicleClient = async vehicleClient => {
 const selectVehicle = vehicle => {
     if (vehicle) {
         let _vehicle = vehicles.value.find(item => item.id === vehicle)
+
+        // Vehicles from the list have no agreement of this type, so they need no validation
+        validatedPlate = _vehicle.reg_num
     
         selectBrand(_vehicle.model?.brand.id)
 
@@ -518,7 +521,19 @@ const selectVehicle = vehicle => {
         comments.value = _vehicle.comments
         price.value = _vehicle.purchase_price ? formatDecimal(_vehicle.purchase_price) : null
         iva_id.value = _vehicle.iva_purchase_id
+        // Keeps the original date, today is only the default for vehicles without one
+        purchase_date.value = _vehicle.purchase_date ?? formatDate(new Date())
         applyVehicleClient(_vehicle.client_purchase)
+
+        // Sale data of the selected vehicle, so it isn't replaced by the previous one on save
+        sale_price.value = _vehicle.sale_price ? formatDecimal(_vehicle.sale_price) : null
+        sale_date.value = _vehicle.sale_date
+        iva_sale_id.value = _vehicle.iva_sale_id
+        sale_comments.value = _vehicle.sale_comments
+        iva_sale_amount.value = _vehicle.iva_sale_amount
+        iva_sale_exclusive.value = _vehicle.iva_sale_exclusive
+        total_sale.value = _vehicle.total_sale
+        discount.value = _vehicle.discount
         state_id.value = _vehicle.state_id
     }
 }
@@ -953,20 +968,56 @@ let validatedPlate = null
 const validateVehicle = async () => {
     const plate = reg_num.value
 
-    // The agreement's own plate and an already validated one need no new request
-    if (plate === agreement.value.vehicle_client.vehicle.reg_num || plate === validatedPlate) return true
+    // Back to the agreement's own plate: the original vehicle is kept
+    if (plate === agreement.value.vehicle_client.vehicle.reg_num) {
+        vehicle_id.value = null
+
+        return true
+    }
+
+    // Already validated, no new request until the plate changes
+    if (plate === validatedPlate) return true
 
     isRequestOngoing.value = true
 
     try {
-        await vehiclesStores.validateRegNum({
+        const response = await vehiclesStores.validateRegNum({
             reg_num: plate,
-            vehicle_id: agreement.value.vehicle_client.vehicle_id
+            vehicle_id: vehicle_id.value ?? agreement.value.vehicle_client.vehicle_id,
+            agreement_type_id: 2
         })
 
-        validatedPlate = plate
+        if (!response.vehicle_id) {
+            validatedPlate = plate
 
-        return true
+            return true
+        }
+
+        // The vehicle exists without a purchase agreement: fill the form with its data
+        const isListed = vehicles.value.some(item => item.id === response.vehicle_id)
+
+        if (isListed) {
+            vehicle_id.value = response.vehicle_id
+            selectVehicle(response.vehicle_id)
+        }
+
+        advisor.value = {
+            type: isListed ? 'success' : 'warning',
+            message: isListed
+                ? 'Fordonet är registrerat men har inget kopplat inköpsavtal. Det har valts, kontrollera uppgifterna innan du fortsätter'
+                : 'Fordonet är registrerat men har inget kopplat inköpsavtal. Det kan dock inte väljas i listan',
+            show: true
+        }
+
+        setTimeout(() => {
+            advisor.value = {
+                type: '',
+                message: '',
+                show: false
+            }
+        }, 3000)
+
+        return false
     } catch (error) {
         if (error?.feedback === 'vehicle_already_exists') {
             messageVehicleExistentDialog.value = error.message

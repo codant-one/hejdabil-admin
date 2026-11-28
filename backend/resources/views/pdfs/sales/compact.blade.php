@@ -1122,7 +1122,7 @@
                             <td>
                                 <div class="label">Betalsätt</div>
                                 <div class="value">
-                                    {{ $agreement->payment_types->name }} 
+                                    {{ $agreement->payment_types?->name ?? $agreement->payment_type }} 
                                 </div>
                             </td>
                         </tr>

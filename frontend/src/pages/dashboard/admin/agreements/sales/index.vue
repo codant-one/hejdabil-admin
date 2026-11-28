@@ -1464,7 +1464,7 @@ const getTabValidationErrors = () => {
                           discount.value === undefined ||
                           registration_fee.value === null ||
                           registration_fee.value === undefined ||
-                          !payment_type_id.value ||
+                          payment_type_id.value === null || payment_type_id.value === undefined || payment_type_id.value === '' ||
                           (payment_type_id.value === 0 && !payment_type.value)
 
     return {

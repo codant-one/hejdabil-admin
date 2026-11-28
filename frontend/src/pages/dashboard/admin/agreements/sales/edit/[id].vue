@@ -341,7 +341,7 @@ async function fetchData() {
     if(Number(route.params.id) && route.name === 'dashboard-admin-agreements-sales-edit-id') {
         isRequestOngoing.value = true
 
-        await agreementsStores.info()
+        await agreementsStores.info({ agreement_type_id: 1 })
 
         userData.value = JSON.parse(localStorage.getItem('user_data') || 'null')
         role.value = userData.value.roles[0].name
@@ -505,7 +505,7 @@ async function fetchData() {
         registration_fee.value = formatDecimal(agreement.value.registration_fee ?? 0)
         total_sale.value = agreement.value.total_sale
         payment_type.value = agreement.value.payment_type
-        payment_type_id.value = agreement.value.payment_type_id
+        payment_type_id.value = agreement.value.payment_type_id === null && agreement.value.payment_type !== null ? 0 : agreement.value.payment_type_id
         advance_id.value = agreement.value.advance_id
         payment_received.value = agreement.value.payment_received ? formatDecimal(agreement.value.payment_received) : null
         payment_method_forcash.value = agreement.value.payment_method_forcash
@@ -625,6 +625,9 @@ const applyVehicleClient = async vehicleClient => {
 const selectVehicle = vehicle => {
     if (vehicle) {
         let _vehicle = vehicles.value.find(item => item.id === vehicle)
+
+        // Vehicles from the list have no agreement of this type, so they need no validation
+        validatedPlates[1] = _vehicle.reg_num
     
         selectBrand(_vehicle.model?.brand.id)
 
@@ -654,6 +657,11 @@ const selectVehicle = vehicle => {
         comments.value = _vehicle.comments
         price.value = _vehicle.sale_price ? formatDecimal(_vehicle.sale_price) : null
         iva_id.value = _vehicle.iva_sale_id
+        // Keeps the original date of an already sold vehicle
+        sale_date.value = _vehicle.sale_date ?? formatDate(new Date())
+        // Purchase data of the selected vehicle, so it isn't replaced by the previous one on save
+        purchase_price.value = _vehicle.purchase_price
+        purchase_date.value = _vehicle.purchase_date
         applyVehicleClient(_vehicle.client_sale)
     }
 }
@@ -1153,25 +1161,61 @@ const searchPerson = async () => {
 const validatedPlates = { 1: null, 2: null }
 
 const validateVehicle = async (type) => {
+    // The trade-in is never replaced by an existing vehicle, so it is sent without agreement type
     const payload = type === 1
-        ? { reg_num: reg_num.value, vehicle_id: agreement.value.vehicle_client.vehicle_id }
+        ? { reg_num: reg_num.value, vehicle_id: vehicle_id.value ?? agreement.value.vehicle_client.vehicle_id, agreement_type_id: 1 }
         : { reg_num: reg_num_interchange.value, vehicle_id: vehicle_interchange_id.value }
 
     const originalPlate = type === 1
         ? agreement.value.vehicle_client.vehicle.reg_num
         : agreement.value.vehicle_interchange?.reg_num
 
-    // The agreement's own plate and an already validated one need no new request
-    if (payload.reg_num && (payload.reg_num === originalPlate || payload.reg_num === validatedPlates[type])) return true
+    // Back to the agreement's own plate: the original vehicle is kept
+    if (payload.reg_num && payload.reg_num === originalPlate) {
+        if (type === 1) vehicle_id.value = null
+
+        return true
+    }
+
+    // Already validated, no new request until the plate changes
+    if (payload.reg_num && payload.reg_num === validatedPlates[type]) return true
 
     isRequestOngoing.value = true
 
     try {
-        await vehiclesStores.validateRegNum(payload)
+        const response = await vehiclesStores.validateRegNum(payload)
 
-        validatedPlates[type] = payload.reg_num
+        if (!response.vehicle_id) {
+            validatedPlates[type] = payload.reg_num
 
-        return true
+            return true
+        }
+
+        // The vehicle exists without a sales agreement: fill the form with its data
+        const isListed = vehicles.value.some(item => item.id === response.vehicle_id)
+
+        if (isListed) {
+            vehicle_id.value = response.vehicle_id
+            selectVehicle(response.vehicle_id)
+        }
+
+        advisor.value = {
+            type: isListed ? 'success' : 'warning',
+            message: isListed
+                ? 'Fordonet är registrerat men har inget kopplat försäljningsavtal. Det har valts, kontrollera uppgifterna innan du fortsätter'
+                : 'Fordonet är registrerat men har inget kopplat försäljningsavtal. Det kan dock inte väljas i listan',
+            show: true
+        }
+
+        setTimeout(() => {
+            advisor.value = {
+                type: '',
+                message: '',
+                show: false
+            }
+        }, 3000)
+
+        return false
     } catch (error) {
         if (error?.feedback === 'vehicle_already_exists') {
             messageVehicleExistentDialog.value = error.message
@@ -1535,7 +1579,7 @@ const onSubmit = async (forceSave = false) => {
                               discount.value === undefined ||
                               registration_fee.value === null ||
                               registration_fee.value === undefined ||
-                              !payment_type_id.value ||
+                              payment_type_id.value === null || payment_type_id.value === undefined || payment_type_id.value === '' ||
                               (payment_type_id.value === 0 && !payment_type.value)
 
         const shouldSubmitAll = forceSave === true || Number(currentTab.value) === 4
