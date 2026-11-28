@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Spatie\Permission\Middlewares\PermissionMiddleware;
 
 use App\Models\Vehicle;
+use App\Models\Agreement;
 use App\Models\Brand;
 use App\Models\CarModel;
 use App\Models\CarBody;
@@ -77,6 +78,8 @@ class VehicleController extends Controller
                         'client_purchase',                        
                         'client_purchase.client' => fn($q) => $q->select('id', 'fullname', 'email', 'deleted_at')->withTrashed(),
                         'client_sale.client' => fn($q) => $q->select('id', 'fullname', 'email', 'deleted_at')->withTrashed(),
+                        'agreements_purchase:agreements.id,agreements.agreement_id,agreements.file',
+                        'agreements_sale:agreements.id,agreements.agreement_id,agreements.file',
                         'tasks'
                     ])->applyFilters(
                         $request->only([
@@ -499,6 +502,18 @@ class VehicleController extends Controller
         }
     }
 
+    /**
+     * Validates vehicle data without saving anything.
+     * VehicleRequest runs before this method and returns the error response on failure,
+     * the same one returned when creating an agreement.
+     */
+    public function validateRegNum(VehicleRequest $request): JsonResponse
+    {
+        return response()->json([
+            'success' => true
+        ], 200);
+    }
+
     public function findByRegNum(Request $request): JsonResponse
     {
         try {
@@ -609,11 +624,32 @@ class VehicleController extends Controller
             $purchaseAgreement = $vehicle->client_purchase?->agreement;
             $saleAgreement = $vehicle->client_sale?->agreement;
 
+            // Every agreement related to the vehicle, there can be more than one per type
+            $agreements = Agreement::with('agreement_type:id,name')
+                ->where(function ($query) use ($vehicle) {
+                    // The ids stored on the vehicle cover sales whose vehicle_client was removed
+                    $query->whereHas('vehicle_client', fn ($q) => $q->where('vehicle_id', $vehicle->id))
+                          ->orWhere('vehicle_interchange_id', $vehicle->id)
+                          ->orWhereIn('id', array_filter([
+                              $vehicle->agreement_purchase_id,
+                              $vehicle->agreement_sale_id
+                          ]));
+                })
+                ->orderBy('id')
+                ->get()
+                ->map(fn ($agreement) => [
+                    'id' => $agreement->id,
+                    'number' => $agreement->agreement_id,
+                    'type' => $agreement->agreement_type?->name,
+                    'is_interchange' => (int) $agreement->vehicle_interchange_id === (int) $vehicle->id
+                ]);
+
             return response()->json([
                 'success' => true,
                 'data' => [ 
                     'purchase_agreement' => $purchaseAgreement,
                     'sale_agreement' => $saleAgreement,
+                    'agreements' => $agreements,
                     'has_purchase_agreement' => (bool) $vehicle->has_purchase_agreement,
                     'has_sale_agreement' => (bool) $vehicle->has_sale_agreement,
                     'has_agreement' => (bool) ($vehicle->has_purchase_agreement || $vehicle->has_sale_agreement)

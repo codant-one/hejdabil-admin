@@ -34,6 +34,10 @@ class Vehicles {
         return axios.post('/vehicles/findByRegNum', data)
     }
 
+    validateRegNum(data) {
+        return axios.post('/vehicles/validateRegNum', data)
+    }
+
     getAgreements(id){
         return axios.get(`/vehicles/agreements/${id}`)
     }

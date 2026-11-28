@@ -317,6 +317,8 @@ class Agreement extends Model
             'terms_other_information' => $request->terms_other_information === 'null' ? null : $request->terms_other_information
         ]);
 
+        self::linkVehicle($agreement);
+
         //set agreement ID
         $request->request->add([
             'agreement_id' => $agreement->id
@@ -386,9 +388,33 @@ class Agreement extends Model
             'terms_other_information' => $request->terms_other_information === 'null' ? null : $request->terms_other_information
         ]);
 
+        self::linkVehicle($agreement);
+
         self::generatePdf($agreement, $request);
 
         return $agreement;
+    }
+
+    /**
+     * Stores the agreement id on its vehicle. Only sales (1) and purchase (2)
+     * agreements are linked, through the vehicle_client relation.
+     */
+    public static function linkVehicle($agreement) {
+        $column = match ((int) $agreement->agreement_type_id) {
+            1 => 'agreement_sale_id',
+            2 => 'agreement_purchase_id',
+            default => null,
+        };
+
+        if ($column === null || !$agreement->vehicle_client_id) {
+            return;
+        }
+
+        $vehicleId = VehicleClient::whereKey($agreement->vehicle_client_id)->value('vehicle_id');
+
+        if ($vehicleId) {
+            Vehicle::whereKey($vehicleId)->update([$column => $agreement->id]);
+        }
     }
 
     public static function deleteAgreement($id) {
@@ -902,7 +928,8 @@ class Agreement extends Model
                 'vehicle_id' => $vehicle->id
             ]);
 
-        $request->request->add(['state_id' => 10]);
+        // A sold vehicle (12) keeps its state when its purchase agreement is created afterwards
+        $request->request->add(['state_id' => (int) $vehicle->state_id === 12 ? 12 : 10]);
         $vehicle->updateVehicle($request, $vehicle);
         $vehicle = Vehicle::with(['client_purchase'])->find($vehicle->id);
 

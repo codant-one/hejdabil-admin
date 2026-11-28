@@ -409,11 +409,18 @@ class AgreementController extends Controller
             };
 
             $vehicles = 
-                Vehicle::with(['model.brand'])
-                       ->where([
-                            ['supplier_id', $supplier_id], 
-                            ['state_id', 10]
-                       ])->get();
+                // client_sale is vehicle_clients type 1 and client_purchase is type 2
+                Vehicle::with(['model.brand', 'client_sale', 'client_purchase'])
+                       ->where('supplier_id', $supplier_id)
+                       // Agreement type 1 only lists vehicles in state 12 without a sale agreement
+                       ->when((int) $agreement_type_id === 1, function ($query) {
+                           return $query->whereNull('agreement_sale_id');
+                       })
+                       // Agreement type 2 only lists vehicles in state 10 without a purchase agreement
+                       ->when((int) $agreement_type_id === 2, function ($query) {
+                           return $query->whereNull('agreement_purchase_id');
+                       })
+                       ->get();
 
             return response()->json([
                 'success' => true,

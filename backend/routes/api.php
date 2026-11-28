@@ -292,6 +292,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
     Route::group(['prefix' => 'vehicles'], function () {
         Route::post('send', [VehicleController::class, 'send']);
         Route::post('findByRegNum', [VehicleController::class, 'findByRegNum']);
+        Route::post('validateRegNum', [VehicleController::class, 'validateRegNum'])->name('vehicles.validateRegNum');
         Route::get('cancel/{id}', [VehicleController::class, 'cancel']);
         Route::get('agreements/{id}', [VehicleController::class, 'getAgreements']);
     });

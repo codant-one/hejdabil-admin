@@ -159,6 +159,18 @@ export const useVehiclesStores = defineStore('vehicles', {
                 })
          
         },
+        validateRegNum(data) {
+            this.setLoading(true)
+
+            return Vehicles.validateRegNum(data)
+                .then((response) => {
+                    return Promise.resolve(response.data)
+                })
+                .catch(error => Promise.reject(error))
+                .finally(() => {
+                    this.setLoading(false)
+                })
+        },
         getAgreements(id) {
             this.setLoading(true)
 

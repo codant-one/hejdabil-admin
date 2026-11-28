@@ -90,6 +90,10 @@ class VehicleRequest extends FormRequest
                 ->first();
 
             if ($existing) {
+                // Only for the validateRegNum endpoint: an existing vehicle without a contract
+                // of this type is not an error, so its id is returned to be selected
+                $this->allowVehicleWithoutAgreement($existing);
+
                 $validator->errors()->forget('reg_num');
 
                 $message = match ((int) $existing->state_id) {
@@ -110,6 +114,32 @@ class VehicleRequest extends FormRequest
             'redirect' => $redirect,
             'message' => implode (', ', $validator->errors()->all())
         ], 400));
+    }
+
+    /**
+     * Stops the validation with a successful response when the vehicle has no
+     * agreement of the requested type. Does nothing on any other route.
+     */
+    private function allowVehicleWithoutAgreement(Vehicle $vehicle): void
+    {
+        if (!$this->routeIs('vehicles.validateRegNum')) {
+            return;
+        }
+
+        $column = match ((int) $this->input('agreement_type_id')) {
+            1 => 'agreement_sale_id',
+            2 => 'agreement_purchase_id',
+            default => null,
+        };
+
+        if ($column === null || $vehicle->{$column} !== null) {
+            return;
+        }
+
+        throw new HttpResponseException(response()->json([
+            'success' => true,
+            'vehicle_id' => $vehicle->id
+        ], 200));
     }
 
 }
