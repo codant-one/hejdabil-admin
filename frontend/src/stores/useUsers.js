@@ -95,6 +95,13 @@ export const useUsersStores = defineStore('users', {
                         console.error(error.response.data)
                     }) 
         },
+        getInactiveUserByEmail(email) {
+            return Users.getInactiveUserByEmail({ email })
+                .then((response) => {
+                    return Promise.resolve(response.data.data.inactive_user)
+                })
+                .catch(error => Promise.reject(error))
+        },
         activateUser(id) {
             this.setLoading(true)
             

@@ -41,6 +41,51 @@ const advisor = ref({
   show: false
 })
 
+const isReactivateUserDialog = ref(false)
+const isReactivatingUser = ref(false)
+const reactivationUserId = ref(null)
+
+// Same notification flow as creating a user
+const showResult = (type, message) => {
+  window.scrollTo(0, 0)
+
+  advisor.value.show = true
+  advisor.value.type = type
+  advisor.value.message = message
+
+  emit('alert', advisor)
+  emit('data')
+  emit('close')
+
+  setTimeout(() => {
+    advisor.value.show = false
+    advisor.value.type = ''
+    advisor.value.message = ''
+    emit('alert', advisor)
+  }, 5000)
+}
+
+const closeReactivateUserDialog = function() {
+  isReactivateUserDialog.value = false
+  reactivationUserId.value = null
+}
+
+const reactivateUserAccount = async function() {
+  isReactivatingUser.value = true
+
+  try {
+    await usersStores.activateUser(reactivationUserId.value)
+
+    closeReactivateUserDialog()
+    showResult('success', 'Användare aktiverad!')
+  } catch (error) {
+    closeReactivateUserDialog()
+    showResult('error', 'Ett serverfel uppstod. Försök igen.')
+  } finally {
+    isReactivatingUser.value = false
+  }
+}
+
 const closeUserCreateDialog  = function(){
   isUserCreateDialog.value = false
 
@@ -101,31 +146,27 @@ const onSubmitCreate = () => {
             advisor.value.message = ''
             emit('alert', advisor)
           }, 5000)
-        }).catch(error => {
+        }).catch(async error => {
 
           closeUserCreateDialog()
-          window.scrollTo(0, 0)
 
-          advisor.value.show = true
-          advisor.value.type = 'error'
-          
-          if (error.feedback === 'params_validation_failed') {
-            if(error.message.hasOwnProperty('email'))
-              advisor.value.message = error.message.email[0]
-          } else {
-            advisor.value.message = 'Ett serverfel uppstod. Försök igen.'
+          const emailError = error.feedback === 'params_validation_failed'
+            ? error.message?.email?.[0]
+            : null
+
+          // The email is taken: if it belongs to a deleted user, offer to bring it back
+          if (emailError) {
+            const inactiveUser = await usersStores.getInactiveUserByEmail(data.email).catch(() => null)
+
+            if (inactiveUser?.id) {
+              reactivationUserId.value = inactiveUser.id
+              isReactivateUserDialog.value = true
+
+              return
+            }
           }
 
-          emit('alert', advisor)
-          emit('data')
-          emit('close')
-
-          setTimeout(() => {
-            advisor.value.show = false
-            advisor.value.type = ''
-            advisor.value.message = ''
-            emit('alert', advisor)
-          }, 5000)   
+          showResult('error', emailError ?? 'Ett serverfel uppstod. Försök igen.')
         })
     }
   })
@@ -134,6 +175,50 @@ const onSubmitCreate = () => {
 </script>
 
 <template>
+  <!-- 👉 REACTIVATE USER -->
+  <VDialog
+    v-model="isReactivateUserDialog"
+    persistent
+    class="action-dialog"
+  >
+    <VBtn
+      icon
+      class="btn-white close-btn"
+      @click="closeReactivateUserDialog"
+    >
+      <VIcon size="16" icon="custom-close" />
+    </VBtn>
+
+    <VCard>
+      <VCardText class="dialog-title-box">
+        <VIcon size="32" icon="custom-user-outlined" class="action-icon" />
+        <div class="dialog-title">
+          Återaktivera konto
+        </div>
+      </VCardText>
+      <VCardText class="dialog-text">
+        Denna e-postadress är redan registrerad.<br>
+        Användaren är för närvarande inaktiv.<br>
+        Vill du återaktivera kontot?
+      </VCardText>
+      <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
+        <VBtn
+          class="btn-light"
+          @click="closeReactivateUserDialog"
+        >
+          Avbryt
+        </VBtn>
+        <VBtn
+          class="btn-gradient"
+          :loading="isReactivatingUser"
+          @click="reactivateUserAccount"
+        >
+          Acceptera
+        </VBtn>
+      </VCardText>
+    </VCard>
+  </VDialog>
+
   <!-- 👉 CREATE USER -->
   <VDialog
     v-model="isUserCreateDialog"

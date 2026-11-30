@@ -186,6 +186,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
         Route::post('update/company/logo', [UsersController::class, 'updateLogo']);
         Route::post('update/company/signature', [UsersController::class, 'updateSignature']);
         Route::get('/activate/{id}', [UsersController::class, 'activate']);
+        Route::post('inactive-user', [UsersController::class, 'inactiveUser']);
     });
 
     //Roles

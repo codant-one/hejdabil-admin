@@ -35,7 +35,6 @@ const isUserDeleteDialog = ref(false)
 const isUserDetailDialog = ref(false)
 const isUserEditDialog = ref(false)
 const isUserPasswordDialog = ref(false)
-const isConfirmActiveDialogVisible = ref(false)
 const isMobileActionDialogVisible = ref(false);
 const hasLoaded = ref(false);
 
@@ -188,11 +187,6 @@ const showUserDeleteDialog = function(user){
   selectedUser.value = { ...user }
 }
 
-const showActivateDialog = supplierData => {
-  isConfirmActiveDialogVisible.value = true
-  selectedUser.value = { ...supplierData }
-}
-
 const updateRolName = (newRole) => {
   // Si ya está seleccionado, desmarcarlo (poner null)
   if (role_name.value === newRole) {
@@ -202,37 +196,6 @@ const updateRolName = (newRole) => {
   role_name.value = newRole;
   filtreraMobile.value = false;
 };
-
-const resolveStatus = deleted_at => {
-  if (deleted_at === null)
-    return { class: 'success' }
-  if (deleted_at !== null)
-    return { class: 'error' }
-}
-
-const activateUser = async () => {
-  isConfirmActiveDialogVisible.value = false
-  let res = await usersStores.activateUser(selectedUser.value.id)
-  selectedUser.value = {}
-
-  advisor.value = {
-    type: res.data.success ? 'success' : 'error',
-    message: res.data.success ? 'Användare aktiverad!' : res.data.message,
-    show: true
-  }
-
-  await fetchData()
-
-  setTimeout(() => {
-    advisor.value = {
-      type: '',
-      message: '',
-      show: false
-    }
-  }, 3000)
-
-  return true
-}
 
 const online = id =>{
 
@@ -305,8 +268,7 @@ const downloadPDF = async () => {
       last_name: element.last_name,
       email: element.email,
       roles: element.roles.map(e => e['name']).join(','),
-      phone: element.user_detail.personal_phone ?? '',
-      state: element.deleted_at === null ? 'Aktiv' : 'Inaktiv'
+      phone: element.user_detail.personal_phone ?? ''
     }))
 
     const { headerMarkup } = await buildPdfTopHeader({
@@ -326,7 +288,6 @@ const downloadPDF = async () => {
         <td style="width: 50%; padding: 0 8px; border-bottom: 1px solid #E7E7E7; text-align: center; vertical-align: middle;">${escapeHtml(item.email)}</td>
         <td style="width: 40%; padding: 0 8px; border-bottom: 1px solid #E7E7E7; text-align: center; vertical-align: middle;">${escapeHtml(item.roles)}</td>
         <td style="width: 40%; padding: 0 8px; border-bottom: 1px solid #E7E7E7; text-align: center; vertical-align: middle;">${escapeHtml(item.phone)}</td>
-        <td style="width: 40%; padding: 0 8px; border-bottom: 1px solid #E7E7E7; text-align: center; vertical-align: middle;">${escapeHtml(item.state)}</td>
       </tr>
     `
       })()}
@@ -348,8 +309,7 @@ const downloadPDF = async () => {
                       <td style="text-align: center; width: 50%; padding: 0 8px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">Namn</td>
                       <td style="text-align: center; width: 50%; padding: 0 8px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">E-post</td>
                       <td style="text-align: center; width: 40%; padding: 0 8px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">Roll</td>
-                      <td style="text-align: center; width: 40%; padding: 0 8px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">Telefon</td>
-                      <td style="text-align: center; width: 40%; padding: 0 8px; border-top-right-radius: 32px; border-bottom-right-radius: 32px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">Status</td>
+                      <td style="text-align: center; width: 40%; padding: 0 8px; border-top-right-radius: 32px; border-bottom-right-radius: 32px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">Telefon</td>
                     </tr>
                   </thead>
                   <tbody>
@@ -581,7 +541,6 @@ onBeforeUnmount(() => {
             <th scope="col"> E-post </th>
             <th scope="col"> Roll </th>            
             <th scope="col"> Telefon </th>
-            <th scope="col"> Status </th>
             <th scope="col" v-if="$can('view', 'users') || $can('edit', 'users') || $can('delete','users')"> </th>
           </tr>
         </thead>
@@ -646,15 +605,6 @@ onBeforeUnmount(() => {
               {{ user.user_detail?.personal_phone ?? '----' }}
             </td>
 
-            <td> 
-              <div
-                class="status-chip"
-                :class="`status-chip-${resolveStatus(user.deleted_at)?.class}`"
-              >
-                {{ user.deleted_at ? 'Inaktiv' : 'Aktiv' }}
-              </div>
-            </td>
-
             <!-- 👉 Actions -->
             <td style="width: 3rem;">
               <VMenu>
@@ -673,7 +623,7 @@ onBeforeUnmount(() => {
                     <VListItemTitle>Visa</VListItemTitle>
                   </VListItem>
                   <VListItem
-                      v-if="$can('edit', 'users') && user.deleted_at === null"
+                      v-if="$can('edit', 'users')"
                       @click="showUserPasswordDialog(user)">
                     <template #prepend>
                       <VIcon icon="custom-password-outlined" size="24" />
@@ -681,7 +631,7 @@ onBeforeUnmount(() => {
                     <VListItemTitle>Ändra lösenord</VListItemTitle>
                   </VListItem>
                   <VListItem
-                      v-if="$can('edit', 'users') && user.deleted_at === null"
+                      v-if="$can('edit', 'users')"
                       @click="showUserEditDialog(user)">
                     <template #prepend>
                       <VIcon icon="custom-pencil" size="24" />
@@ -689,20 +639,12 @@ onBeforeUnmount(() => {
                     <VListItemTitle>Redigera</VListItemTitle>
                   </VListItem>
                   <VListItem 
-                    v-if="$can('delete','users') && user.deleted_at === null"
+                    v-if="$can('delete','users')"
                     @click="showUserDeleteDialog(user)">
                     <template #prepend>
                       <VIcon icon="custom-waste" size="24" />
                     </template>
                     <VListItemTitle>Ta bort</VListItemTitle>
-                  </VListItem>
-                  <VListItem
-                    v-if="$can('delete','users') && user.deleted_at !== null"
-                    @click="showActivateDialog(user)">
-                    <template #prepend>
-                      <VIcon icon="custom-check-mark" size="24" />
-                    </template>
-                    <VListItemTitle>Aktivera</VListItemTitle>
                   </VListItem>
                 </VList>
               </VMenu>
@@ -774,17 +716,6 @@ onBeforeUnmount(() => {
             </VExpansionPanelTitle>
             
             <VExpansionPanelText>
-              <div class="mb-6">
-                <div class="expansion-panel-item-label">Status</div>
-                <div class="expansion-panel-item-value">
-                  <div
-                    class="status-chip"
-                    :class="`status-chip-${resolveStatus(user.deleted_at)?.class}`"
-                  >
-                    {{ user.deleted_at ? 'Inaktiv' : 'Aktiv' }}
-                  </div>
-                </div>
-              </div>
               <div class="mb-6">
                 <div class="expansion-panel-item-label">E-post</div>
                 <div class="expansion-panel-item-value">
@@ -876,47 +807,6 @@ onBeforeUnmount(() => {
 
     </VCard>
 
-    <!-- 👉 Confirm activate user -->
-    <VDialog
-      v-model="isConfirmActiveDialogVisible"
-      persistent
-      class="action-dialog" >
-      <!-- Dialog close btn -->
-        
-      <VBtn
-        icon
-        class="btn-white close-btn"
-        @click="isConfirmActiveDialogVisible = !isConfirmActiveDialogVisible"
-      >
-        <VIcon size="16" icon="custom-close" />
-      </VBtn>
-
-      <!-- Dialog Content -->
-      <VCard>
-        <VCardText class="dialog-title-box">
-          <VIcon size="32" icon="custom-warning-outlined" class="action-icon" />
-          <div class="dialog-title">
-            Aktivera användare
-          </div>
-        </VCardText>
-
-        <VCardText class="dialog-text">
-          Är du säker att du vill aktivera användaren <strong>{{ selectedUser.name }} {{ selectedUser.last_name ?? '' }}</strong>?.
-        </VCardText>
-
-        <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
-          <VBtn
-            class="btn-light"
-            @click="isConfirmActiveDialogVisible = false">
-              Avbryt
-          </VBtn>
-          <VBtn class="btn-gradient" @click="activateUser">
-              Acceptera
-          </VBtn>
-        </VCardText>
-      </VCard>
-    </VDialog>
-
     <!-- 👉 Mobile Filter Dialog -->
     <VDialog
       v-model="filtreraMobile"
@@ -963,7 +853,7 @@ onBeforeUnmount(() => {
             <VListItemTitle>Visa</VListItemTitle>
           </VListItem>
           <VListItem
-              v-if="$can('edit', 'users') && selectedUser.deleted_at === null"
+              v-if="$can('edit', 'users')"
               @click="showUserPasswordDialog(selectedUser); isMobileActionDialogVisible = false;">
             <template #prepend>
               <VIcon icon="custom-password-outlined" size="24" />
@@ -985,14 +875,6 @@ onBeforeUnmount(() => {
               <VIcon icon="custom-waste" size="24" />
             </template>
             <VListItemTitle>Ta bort</VListItemTitle>
-          </VListItem>
-          <VListItem
-            v-if="$can('delete','users') && selectedUser.deleted_at !== null"
-            @click="showActivateDialog(selectedUser); isMobileActionDialogVisible = false;">
-            <template #prepend>
-              <VIcon icon="custom-check-mark" size="24" />
-            </template>
-            <VListItemTitle>Aktivera</VListItemTitle>
           </VListItem>
         </VList>
       </VCard>
