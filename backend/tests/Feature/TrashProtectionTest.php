@@ -462,6 +462,127 @@ class TrashProtectionTest extends TestCase
         }
     }
 
+    // The listing looks into the table of every module, so all of them must exist
+    private function createModuleTables(): void
+    {
+        $tables = [
+            'suppliers', 'clients', 'documents', 'notes', 'payouts', 'currencies', 'countries', 'plans',
+            'help_categories', 'help_videos', 'admin_notifications', 'roles', 'billings', 'supplier_invoices',
+        ];
+
+        foreach ($tables as $name) {
+            if (!Schema::hasTable($name)) {
+                Schema::create($name, function (Blueprint $table) {
+                    $table->id();
+                    $table->timestamps();
+                    $table->softDeletes();
+                });
+            } elseif (!Schema::hasColumn($name, 'deleted_at')) {
+                Schema::table($name, fn (Blueprint $table) => $table->softDeletes());
+            }
+        }
+    }
+
+    public function test_emptying_the_trash_follows_the_rules_of_removing_one_by_one(): void
+    {
+        $this->allowTrash();
+        $this->createModuleTables();
+
+        $brand = $this->makeBrand();
+        $brand->delete();
+        $brandActivity = $this->makeActivity($brand->id);
+
+        // Still used by a vehicle, so it has to stay
+        $used = $this->makeBrand();
+        $this->useModel($this->makeModel($used, 'XC90'));
+        $used->delete();
+        $usedActivity = $this->makeActivity($used->id);
+
+        // Users are kept: only their entry leaves the trash
+        $userId = DB::table('users')->insertGetId(['deleted_at' => now()]);
+        $userActivity = $this->makeActivity($userId, 'delete_user', 'users_admin');
+
+        $this->deleteJson('/api/activities/trash/empty')
+            ->assertOk()
+            ->assertJsonPath('data.removed', 2)
+            ->assertJsonPath('data.kept', 1);
+
+        $this->assertNull(Brand::withTrashed()->find($brand->id));
+        $this->assertNotNull(Brand::onlyTrashed()->find($used->id));
+        $this->assertSame(1, DB::table('users')->where('id', $userId)->count());
+        $this->assertSame(5, (int) $brandActivity->fresh()->state_id);
+        $this->assertSame(5, (int) $userActivity->fresh()->state_id);
+        $this->assertSame(2, (int) $usedActivity->fresh()->state_id);
+        // Only the brand was really deleted, so it is the only removal recorded
+        $this->assertSame(
+            [$brandActivity->id],
+            SupplierActivity::where('action_type', 'delete_trash')->pluck('entity_id')->map(fn ($id) => (int) $id)->all()
+        );
+    }
+
+    public function test_emptying_the_trash_removes_records_that_depend_on_each_other(): void
+    {
+        $this->allowTrash();
+        $this->createModuleTables();
+        [$vehicle, [$deletedBefore, $hidden]] = $this->makeVehicleWithAgreements();
+        Agreement::deleteAgreement($deletedBefore);
+        $agreementActivity = $this->makeActivity($deletedBefore, 'delete_agreement', 'agreements');
+        // Newer, so it is processed first, while the agreement still blocks it
+        $vehicleActivity = $this->trashVehicle($vehicle);
+
+        $this->deleteJson('/api/activities/trash/empty')
+            ->assertOk()
+            ->assertJsonPath('data.removed', 2)
+            ->assertJsonPath('data.kept', 0);
+
+        $this->assertNull(Vehicle::withTrashed()->find($vehicle->id));
+        $this->assertSame(0, Agreement::withTrashed()->whereIn('id', [$deletedBefore, $hidden])->count());
+        $this->assertSame(5, (int) $agreementActivity->fresh()->state_id);
+        $this->assertSame(5, (int) $vehicleActivity->fresh()->state_id);
+    }
+
+    public function test_entries_of_records_removed_along_with_another_are_closed_too(): void
+    {
+        $this->allowTrash();
+        $this->createModuleTables();
+        $brand = $this->makeBrand();
+        $model = $this->makeModel($brand, 'V40');
+        $model->delete();
+        $modelActivity = $this->makeActivity($model->id, 'delete_model', 'models');
+        $brand->delete();
+        $this->makeActivity($brand->id);
+
+        $this->deleteJson('/api/activities/trash/empty')
+            ->assertOk()
+            ->assertJsonPath('data.removed', 2);
+
+        $this->assertSame(5, (int) $modelActivity->fresh()->state_id);
+        $this->assertSame(2, SupplierActivity::where('action_type', 'delete_trash')->count());
+    }
+
+    public function test_a_supplier_only_empties_its_own_trash(): void
+    {
+        $this->allowAll();
+        $this->createModuleTables();
+        $brand = $this->makeBrand();
+        $brand->delete();
+        $activity = $this->makeActivity($brand->id);
+        $activity->update(['supplier_id' => 5]);
+
+        $this->actingAsRole('Supplier');
+        $supplier = new \App\Models\Supplier();
+        $supplier->id = 6;
+        auth()->user()->setRelation('supplier', $supplier);
+
+        $this->deleteJson('/api/activities/trash/empty')
+            ->assertOk()
+            ->assertJsonPath('data.removed', 0)
+            ->assertJsonPath('data.kept', 0);
+
+        $this->assertNotNull(Brand::onlyTrashed()->find($brand->id));
+        $this->assertSame(2, (int) $activity->fresh()->state_id);
+    }
+
     public function test_soft_delete_keeps_the_file_and_purging_removes_it(): void
     {
         $this->allowTrash();

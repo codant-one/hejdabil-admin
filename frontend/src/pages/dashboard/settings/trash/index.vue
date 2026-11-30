@@ -349,24 +349,37 @@ const showAllDeleteDialog = () => {
 
 const removeAllRegisters = async () => {
   isConfirmAllDeleteDialogVisible.value = false
-//   let res = await activitiesStore.deleteAllActivities()
-//   selectedRegister.value = {}
+  // A failed request rejects with the response body, which carries the reason
+  const res = await activitiesStore.deleteAllActivities()
+    .catch(error => ({ data: error }))
 
-//   advisor.value = {
-//     type: res.data.success ? 'success' : 'error',
-//     message: res.data.success ? 'Register borttagen!' : res.data.message,
-//     show: true
-//   }
+  const { removed = 0, kept = 0 } = res.data.data ?? {}
 
-//   await fetchData()
+  if (!res.data.success)
+    advisor.value = { type: 'error', message: res.data.message, show: true }
+  else if (kept > 0)
+    advisor.value = {
+      type: 'warning',
+      message: `${removed} register borttagna. ${kept} kunde inte tas bort eftersom andra poster fortfarande använder dem.`,
+      show: true
+    }
+  else
+    advisor.value = {
+      type: 'success',
+      message: removed > 0 ? 'Papperskorgen har tömts!' : 'Papperskorgen är redan tom.',
+      show: true
+    }
 
-//   setTimeout(() => {
-//     advisor.value = {
-//       type: '',
-//       message: '',
-//       show: false
-//     }
-//   }, 3000)
+  currentPage.value = 1
+  await fetchData()
+
+  setTimeout(() => {
+    advisor.value = {
+      type: '',
+      message: '',
+      show: false
+    }
+  }, 5000)
 
   return true
 }

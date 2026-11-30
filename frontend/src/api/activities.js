@@ -11,7 +11,7 @@ class Activities {
     }
     
     deleteAll() {
-        return axios.get(`/activities/deleteAll`)
+        return axios.delete('/activities/trash/empty')
     }
 
     restoreItem(id) {

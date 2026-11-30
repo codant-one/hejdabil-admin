@@ -381,6 +381,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
     //Activities / Trash
     Route::group(['prefix' => 'activities'], function () {
         Route::post('trash/restore/{id}', [ActivitiesController::class, 'restoreItem'])->name('activities.trash.restore');
+        Route::delete('trash/empty', [ActivitiesController::class, 'emptyTrash'])->name('activities.trash.empty');
     });
 });
 

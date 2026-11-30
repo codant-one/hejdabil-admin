@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -89,7 +91,7 @@ class ActivitiesController extends Controller
 
     public function __construct()
     {
-        $this->middleware(PermissionMiddleware::class . ':view trash|administrator')->only(['destroy', 'restoreItem']);
+        $this->middleware(PermissionMiddleware::class . ':view trash|administrator')->only(['destroy', 'restoreItem', 'emptyTrash']);
     }
 
     /**
@@ -266,70 +268,19 @@ class ActivitiesController extends Controller
                     'message' => 'Registret som skulle tas bort hittades inte i papperskorgen'
                 ], 404);
 
-            if (!in_array($activity->entity_type, self::NOT_PURGEABLE_MODULES, true)) {
+            $blockingTables = $this->purgeTrashedItem($activity, $itemToDelete);
 
-                $deletionMetadata = json_decode($activity->metadata ?? 'null');
+            if (!empty($blockingTables))
+                return response()->json([
+                    'success' => false,
+                    'feedback' => 'has_dependencies',
+                    'message' => 'Registret kan inte tas bort permanent eftersom andra poster fortfarande använder det.',
+                    'data' => [
+                        'dependencies' => $blockingTables
+                    ]
+                ], 409);
 
-                $blockingTables = (new TrashDependencyService())
-                    ->blockingTables($itemToDelete, $deletionMetadata->agreement_ids ?? []);
-
-                if (!empty($blockingTables))
-                    return response()->json([
-                        'success' => false,
-                        'feedback' => 'has_dependencies',
-                        'message' => 'Registret kan inte tas bort permanent eftersom andra poster fortfarande använder det.',
-                        'data' => [
-                            'dependencies' => $blockingTables
-                        ]
-                    ], 409);
-
-                if (method_exists($itemToDelete, 'purgeItem')) {
-                    $itemToDelete::purgeItem($itemToDelete->getKey(), $deletionMetadata);
-                }
-
-                $itemToDelete->forceDelete();
-            }
-
-            $fields = [
-                'id',
-                'user_id',
-                'entity_id',
-                'state_id',
-                'entity_type',
-                'action_type',
-                'title',
-                'description',
-                'icon',
-                'route',
-                'metadata'
-            ];
-
-            $oldValues = $activity->only($fields);
-            $metadata = json_decode($activity->metadata);
-            $title = $metadata->title ?? $activity->title;
-
-            $activity->state_id = self::STATE_REMOVED;
-            $activity->update();
-
-            SupplierActivity::createActivity([
-                // Keep the owner, so the supplier also sees what an administrator did with its records
-                'supplier_id' => $activity->supplier_id,
-                'entity_id' => $activity->id,
-                'entity_type' => 'trash',
-                'action_type' => 'delete_trash',
-                'title' => $title.' borttagen',
-                'description' => 'Registret har tagits bort.',
-                'icon' => 'custom-waste',
-                'metadata' => json_encode([
-                    'activity_id' => $activity->id,
-                    'title' => $title.' borttagen',
-                    'old_values' => $oldValues
-                ])
-            ]);
-
-            SupplierActivity::where('entity_id', $activity->id)
-                ->where('entity_type', 'trash')
-                ->update(['route' => null]);
+            $this->closeTrashEntry($activity);
 
             return response()->json([
                 'success' => true,
@@ -348,8 +299,50 @@ class ActivitiesController extends Controller
     }
 
     /**
+     * Removes every entry of the user's trash, with the same rules as removing them one
+     * by one. The filters of the page are not applied.
+     */
+    public function emptyTrash(): JsonResponse
+    {
+        try {
+
+            $pending = $this->trashEntries();
+            $removed = 0;
+
+            // Removing a record can release others that depended on it, so retry while it helps
+            do {
+                $removedInPass = 0;
+
+                foreach ($pending as $key => $activity) {
+                    if ($this->removeInBulk($activity)) {
+                        $pending->forget($key);
+                        $removedInPass++;
+                    }
+                }
+
+                $removed += $removedInPass;
+            } while ($removedInPass > 0 && $pending->isNotEmpty());
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'removed' => $removed,
+                    'kept' => $pending->count()
+                ]
+            ], 200);
+
+        } catch(\Illuminate\Database\QueryException $ex) {
+            return response()->json([
+                'success' => false,
+                'message' => 'database_error',
+                'exception' => $ex->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
      * Restore deleted Item
-     */ 
+     */
     public function restoreItem($id): JsonResponse
     {
         try {
@@ -414,6 +407,143 @@ class ActivitiesController extends Controller
                 'exception' => $ex->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Permanently deletes the record of a trash entry, unless its module only hides the
+     * entry. Returns the tables that prevent it, in which case nothing is deleted.
+     */
+    private function purgeTrashedItem(SupplierActivity $activity, $item): array
+    {
+        if (in_array($activity->entity_type, self::NOT_PURGEABLE_MODULES, true)) {
+            return [];
+        }
+
+        $deletionMetadata = json_decode($activity->metadata ?? 'null');
+
+        $blockingTables = (new TrashDependencyService())
+            ->blockingTables($item, $deletionMetadata->agreement_ids ?? []);
+
+        if (empty($blockingTables)) {
+            if (method_exists($item, 'purgeItem')) {
+                $item::purgeItem($item->getKey(), $deletionMetadata);
+            }
+
+            $item->forceDelete();
+        }
+
+        return $blockingTables;
+    }
+
+    /**
+     * Takes the entry out of the trash and, when the record was really deleted, records
+     * who removed it.
+     */
+    private function closeTrashEntry(SupplierActivity $activity): void
+    {
+        $fields = [
+            'id',
+            'user_id',
+            'entity_id',
+            'state_id',
+            'entity_type',
+            'action_type',
+            'title',
+            'description',
+            'icon',
+            'route',
+            'metadata'
+        ];
+
+        $oldValues = $activity->only($fields);
+        $metadata = json_decode($activity->metadata);
+        $title = $metadata->title ?? $activity->title;
+
+        $activity->state_id = self::STATE_REMOVED;
+        $activity->update();
+
+        // The record is kept, so there is no deletion to record
+        if (in_array($activity->entity_type, self::NOT_PURGEABLE_MODULES, true)) {
+            return;
+        }
+
+        SupplierActivity::createActivity([
+            // Keep the owner, so the supplier also sees what an administrator did with its records
+            'supplier_id' => $activity->supplier_id,
+            'entity_id' => $activity->id,
+            'entity_type' => 'trash',
+            'action_type' => 'delete_trash',
+            'title' => $title,
+            'description' => 'Registret har tagits bort.',
+            'icon' => 'custom-waste',
+            'metadata' => json_encode([
+                'activity_id' => $activity->id,
+                'title' => $title,
+                'old_values' => $oldValues
+            ])
+        ]);
+
+        SupplierActivity::where('entity_id', $activity->id)
+            ->where('entity_type', 'trash')
+            ->update(['route' => null]);
+    }
+
+    /**
+     * Every entry the user sees in the trash, without the filters of the page.
+     */
+    private function trashEntries()
+    {
+        $query = SupplierActivity::query()
+            ->where('action_type', 'LIKE', '%delete%')
+            ->where('entity_type', '!=', 'trash')
+            ->where('state_id', 2)
+            ->applyFilters([]) // Suppliers and their team only get their own records
+            ->orderByDesc('id');
+
+        $this->applyTrashedEntityFilter($query);
+        $this->applyPermissionFilters($query);
+
+        return $query->get()->filter(fn ($activity) => $this->canManageTrashActivity($activity));
+    }
+
+    /**
+     * Removes one entry while emptying the trash. A failure keeps it there without
+     * stopping the others.
+     */
+    private function removeInBulk(SupplierActivity $activity): bool
+    {
+        try {
+            return DB::transaction(function () use ($activity) {
+                $item = $this->findTrashedItem($activity);
+
+                if ($item) {
+                    if (!empty($this->purgeTrashedItem($activity, $item))) {
+                        return false;
+                    }
+                } elseif (!$this->wasPurged($activity)) {
+                    return false;
+                }
+
+                $this->closeTrashEntry($activity);
+
+                return true;
+            });
+        } catch(\Illuminate\Database\QueryException $ex) {
+            Log::warning('Trash entry '.$activity->id.' could not be removed: '.$ex->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * True when the record went away along with another one, such as a model with its brand.
+     */
+    private function wasPurged(SupplierActivity $activity): bool
+    {
+        $moduleClass = self::MODULES[$activity->entity_type] ?? null;
+
+        return $moduleClass !== null
+            && $moduleClass::withTrashed()->whereKey($activity->entity_id)->doesntExist();
     }
 
     /**
