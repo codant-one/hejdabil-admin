@@ -130,27 +130,12 @@ class Plan extends Model
         //Limpia array
         $ids = array_values(array_unique(array_filter($ids)));
         DB::transaction(function () use ($ids) {
-            $plans = self::withTrashed()
-                ->whereIn('id', $ids)
-                ->get()
-                ->keyBy('id');
-
-            foreach ($ids as $id) {
-                $plan = $plans->get($id);
-
-                if (!$plan) {
-                    continue;
-                }
-
-                $plan->state_id = 1;
-                $plan->save();
-
-                $plan->delete();
-            }
+            // Deleting is not deactivating: the state is kept. One by one so the model events fire
+            self::whereIn('id', $ids)->get()->each->delete();
         });
     }
 
-    // Called when restoring from the trash: deleting changed the state, so bring the previous one back
+    // Called when restoring from the trash: plans deleted in the past were also set as inactive
     public static function restoreItem($id, $metadata) {
         $plan = self::find($id);
         $plan->state_id = $metadata->old_values->state_id ?? 2;

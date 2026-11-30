@@ -128,10 +128,21 @@ class TrashRestoreStateTest extends TestCase
         $this->assertSame(2, (int) Client::findOrFail($client->id)->state_id);
     }
 
-    public function test_restoring_a_plan_brings_back_its_previous_state(): void
+    public function test_deleting_a_plan_does_not_deactivate_it(): void
     {
         $plan = Plan::forceCreate(['state_id' => 2]);
+
         Plan::deletePlan($plan->id);
+
+        $this->assertNull(Plan::find($plan->id));
+        $this->assertSame(2, (int) Plan::onlyTrashed()->findOrFail($plan->id)->state_id);
+    }
+
+    public function test_restoring_a_plan_deleted_as_inactive_brings_back_its_previous_state(): void
+    {
+        // How deletions used to leave a plan
+        $plan = Plan::forceCreate(['state_id' => 1]);
+        $plan->delete();
         Plan::onlyTrashed()->findOrFail($plan->id)->restore();
 
         Plan::restoreItem($plan->id, $this->storedMetadata(['old_values' => ['state_id' => 2]]));
