@@ -36,7 +36,8 @@ class RoleController extends Controller
             $limit = $request->has('limit') ? $request->limit : 10;
 
             $query = Role::with('permissions')
-                         ->whereNotIn('id', [1, 5])
+                         // Filter by name: role ids differ between databases
+                         ->whereNotIn('name', ['SuperAdmin', 'User'])
                          ->applyFilters(
                             $request->only([
                                 'search',

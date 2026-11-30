@@ -31,6 +31,14 @@ class CatalogObserver
     }
 
     /**
+     * Handle the "restored" event.
+     */
+    public function restored($model): void
+    {
+        $this->clearRelevantCache($model);
+    }
+
+    /**
      * Clear relevant cache based on model type
      */
     protected function clearRelevantCache($model): void
@@ -59,7 +67,7 @@ class CatalogObserver
             'App\Models\Invoice' => ['invoices.all'],
             'App\Models\Client' => ['clients.all'],
             'Spatie\Permission\Models\Permission' => ['permissions.all'],
-            'Spatie\Permission\Models\Role' => ['roles.all'],
+            'App\Models\Role' => ['roles.all'],
         ];
 
         if (isset($cacheMap[$modelClass])) {

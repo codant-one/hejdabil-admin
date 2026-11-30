@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Cache;
+use Spatie\Permission\Models\Permission;
+
 use App\Models\{
     Brand,
     CarModel,
@@ -28,9 +30,9 @@ use App\Models\{
     PayoutState,
     User,
     Plan,
-    HelpCategory
+    HelpCategory,
+    Role // The app model, so soft deleted roles are excluded
 };
-use Spatie\Permission\Models\{Permission, Role};
 
 class CacheService
 {

@@ -301,6 +301,11 @@ class Supplier extends Model
         });
     }
 
+    // Called when restoring from the trash: the related user must be restored too
+    public static function restoreItem($id, $metadata) {
+        self::activateSupplier($id);
+    }
+
     public static function activateSupplier($id) {
         $ids = self::collectBranchIds([$id]);
 

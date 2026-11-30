@@ -2,7 +2,6 @@
 
 import { reactive, ref } from "vue";
 import { useDisplay } from "vuetify";
-import { formatDateTime } from '@/@core/utils/formatters'
 import { useActivitiesStore } from '@/stores/useActivities'
 import { canWithPlan } from '@/@layouts/plugins/casl'
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
@@ -53,14 +52,12 @@ const modules = reactive([
   { name: 'Användare', id: 'users_admin', checked: false },
   { name: 'Roller', id: 'roles', checked: false },
   { name: 'Mitt team', id: 'users', checked: false },
-  { name: 'Leverantör', id: 'suppliers', checked: false },
   { name: 'Admin faktura', id: 'suppliers_invoices', checked: false },
   { name: 'Kunder', id: 'clients', checked: false },
-  { name: 'Fakturor', id: 'billings', checked: false },
   { name: 'Fordonslager', id: 'vehicles', checked: false },
   { name: 'Avtal', id: 'agreements', checked: false },
   { name: 'Dokument', id: 'documents', checked: false },
-  { name: 'Swish', id: 'payouts', checked: false },
+  { name: 'Mina Värderingar', id: 'notes', checked: false },
   { name: 'Märke', id: 'brands', checked: false },
   { name: 'Modell', id: 'models', checked: false },
   { name: 'Attribut fakturor', id: 'invoices', checked: false },
@@ -68,12 +65,13 @@ const modules = reactive([
   { name: 'Land', id: 'countries', checked: false },
   { name: 'Planer', id: 'plans', checked: false },
   { name: 'Hjälpkategorier', id: 'help_categories', checked: false },
-  { name: 'Hjälpvideor', id: 'help_videos', checked: false }
+  { name: 'Hjälpvideor', id: 'help_videos', checked: false },
+  { name: 'Notifikationer', id: 'notifications', checked: false }
 ])
 
 
 const MODULE_PERMISSION_SUBJECTS = {
-  users_admin: ['users-admin'],
+  users_admin: ['users'],
   roles: ['roles'],
   users: ['my-team'],
   suppliers: ['suppliers'],
@@ -86,11 +84,14 @@ const MODULE_PERMISSION_SUBJECTS = {
   agreements: ['agreements'],
   documents: ['signed-documents'],
   payouts: ['payouts'],
+  brands: ['brands'],
+  models: ['models'],
   notes: ['notes'],
   countries: ['countries'],
   plans: ['plans'],
   help_categories: ['help-categories'],
-  help_videos: ['help-videos']
+  help_videos: ['help-videos'],
+  notifications: ['notifications']
 }
 
 const activityModuleLabels = {
@@ -114,10 +115,17 @@ const activityModuleLabels = {
   countries: 'Land',
   plans: 'Planer',
   help_categories: 'Hjälpkategorier',
-  help_videos: 'Hjälpvideor'
+  help_videos: 'Hjälpvideor',
+  notifications: 'Notifikationer'
 }
 
+// Suppliers also have the "users" permission, so these modules need a role check too
+const ADMIN_ONLY_MODULES = ['users_admin']
+
 const hasModuleAccess = moduleId => {
+  if (ADMIN_ONLY_MODULES.includes(moduleId) && !['SuperAdmin', 'Administrator'].includes(role.value))
+    return false
+
   const subjects = MODULE_PERMISSION_SUBJECTS[moduleId] ?? []
 
   if (!subjects.length)
@@ -392,6 +400,42 @@ function formatActivityDateTime(dateString) {
   return `${dateLabel}, ${timeLabel}`
 }
 
+// Same label as the table, without the time
+const formatActivityDate = dateString => formatActivityDateTime(dateString).split(',')[0]
+
+const canSeeSupplier = computed(() => role.value === 'SuperAdmin' || role.value === 'Administrator')
+
+const deletedSupplierLabel = '(Borttagen)'
+const supplierMaxLength = 16
+
+const getSupplierName = register =>
+  `${register?.supplier?.user?.name ?? ''} ${register?.supplier?.user?.last_name ?? ''}`.trim()
+
+const isSupplierDeleted = register =>
+  !!register?.supplier?.deleted_at || !!register?.supplier?.user?.deleted_at
+
+const getSupplierDisplayText = register => {
+  const supplierName = getSupplierName(register)
+
+  return isSupplierDeleted(register)
+    ? `${supplierName} ${deletedSupplierLabel}`.trim()
+    : supplierName
+}
+
+const getSupplierTruncatedName = register => {
+  const supplierName = getSupplierName(register)
+
+  // The deleted label takes part of the available space
+  const availableLength = isSupplierDeleted(register)
+    ? supplierMaxLength - deletedSupplierLabel.length - 1
+    : supplierMaxLength
+
+  if (supplierName.length <= availableLength)
+    return supplierName
+
+  return `${supplierName.substring(0, Math.max(availableLength - 3, 0))}...`
+}
+
 function resizeSectionToRemainingViewport() {
   const el = sectionEl.value;
   if (!el) return;
@@ -511,19 +555,6 @@ onBeforeUnmount(() => {
               </template>
               <VListItemTitle>{{ module.name }}</VListItemTitle>
             </VListItem>
-
-            <!-- <VListItem @click="updateStateId(2)">
-              <template #prepend>
-                <VListItemAction>
-                  <VCheckbox
-                    :model-value="state_id === 2"
-                    class="ml-3"
-                    true-icon="custom-checked-checkbox"
-                    false-icon="custom-unchecked-checkbox"
-                /></VListItemAction>
-              </template>
-              <VListItemTitle>Aktiv</VListItemTitle>
-            </VListItem> -->
           </VList>
         </VMenu>
 
@@ -549,7 +580,8 @@ onBeforeUnmount(() => {
         <thead>
           <tr>
             <th scope="col"> Typ </th>
-            <th scope="col"> Mottagare </th>
+            <th scope="col"> Beskrivning </th>
+            <th scope="col" class="text-center" v-if="canSeeSupplier"> Leverantör </th>
             <th scope="col" class="text-center"> Borttagen av </th>
             <th scope="col" class="text-center"> Borttagen datum</th>
             <th scope="col" class="text-center"> Status </th>
@@ -563,8 +595,42 @@ onBeforeUnmount(() => {
             :key="register.id"
             style="height: 3rem;">
 
-            <td> {{ activityModuleLabels[register.entity_type] ?? register.entity_type }} </td>
-            <td> {{ register.metadata.title ?? register.title }} </td>
+            <td> 
+              {{ activityModuleLabels[register.entity_type] ?? register.entity_type }} 
+            </td>
+            <td> 
+              <div class="trash-description-text">
+                <span class="trash-description-title">{{ register.title }}</span>
+                <span v-if="register.description" class="trash-description-subtitle">{{ register.description }}</span>
+              </div>
+            </td>
+            <td class="text-center" style="width: 1%; white-space: nowrap" v-if="canSeeSupplier">
+              <VTooltip
+                v-if="register.supplier && getSupplierDisplayText(register).length > supplierMaxLength"
+                location="bottom"
+              >
+                <template #activator="{ props }">
+                  <span v-bind="props" class="cursor-pointer d-inline-flex gap-1 align-center font-weight-medium text-neutral-3">
+                    <span>{{ getSupplierTruncatedName(register) }}</span>
+                    <span v-if="isSupplierDeleted(register)" class="text-neutral-25">
+                      {{ deletedSupplierLabel }}
+                    </span>
+                  </span>
+                </template>
+                <span class="d-inline-flex gap-1 align-center font-weight-medium text-neutral-3">
+                  <span>{{ getSupplierName(register) }}</span>
+                  <span v-if="isSupplierDeleted(register)" class="text-neutral-25">
+                    {{ deletedSupplierLabel }}
+                  </span>
+                </span>
+              </VTooltip>
+              <span v-else-if="register.supplier" class="d-inline-flex gap-1 align-center font-weight-medium text-neutral-3">
+                <span>{{ getSupplierName(register) }}</span>
+                <span v-if="isSupplierDeleted(register)" class="text-neutral-25">
+                  {{ deletedSupplierLabel }}
+                </span>
+              </span>
+            </td>
             <td class="text-center"> 
               {{ register.user.name + ' ' + register.user.last_name }} 
             </td>
@@ -597,7 +663,7 @@ onBeforeUnmount(() => {
                     <VListItemTitle>Återställ</VListItemTitle>
                   </VListItem>
                   <VListItem 
-                    v-if="$can('delete','activities') && canBePermanentlyDeleted(register)"
+                    v-if="$can('view','trash') && canBePermanentlyDeleted(register)"
                     @click="showDeleteDialog(register)">
                     <template #prepend>
                       <VIcon icon="custom-waste" size="24" />
@@ -610,6 +676,53 @@ onBeforeUnmount(() => {
           </tr>
         </tbody>
       </VTable>
+
+      <!-- 👉 Cards (mobile and tablet) -->
+      <div v-if="registers.length && $vuetify.display.mdAndDown" class="activities-cards margin-activities trash-cards px-6 pb-6">
+        <div
+          v-for="register in registers"
+          :key="register.id"
+          class="trash-card"
+        >
+          <div class="trash-card-header">
+            <div class="trash-card-meta">
+              <span>{{ activityModuleLabels[register.entity_type] ?? register.entity_type }}</span>
+              <span class="trash-card-separator"></span>
+              <span>{{ formatActivityDateTime(register.metadata.deleted_at ?? register.created_at) }}</span>
+            </div>
+            <div
+              class="status-chip text-neutral-3 trash-card-status"
+              :class="`status-chip-${resolveStatus(register.metadata.deleted_at ?? register.created_at).class}`"
+            >
+              {{ resolveStatus(register.metadata.deleted_at ?? register.created_at).days + ' ' + resolveStatus(register.metadata.deleted_at ?? register.created_at).text }}
+            </div>
+          </div>
+
+          <div class="trash-card-body">
+            <span class="trash-card-title">{{ register.title }}</span>
+            <span v-if="register.description" class="trash-card-subtitle">{{ register.description }}</span>
+          </div>
+
+          <span class="trash-card-user">
+            {{ register.user.name + ' ' + register.user.last_name }}
+          </span>
+
+          <div class="trash-card-actions" v-if="$can('view', 'trash')">
+            <VBtn class="btn-light" @click="showRestoreDialog(register)">
+              <VIcon icon="custom-return" size="24" />
+              Återställ
+            </VBtn>
+            <VBtn
+              v-if="canBePermanentlyDeleted(register)"
+              class="btn-light"
+              @click="showDeleteDialog(register)"
+            >
+              <VIcon icon="custom-waste" size="24" />
+              Ta bort
+            </VBtn>
+          </div>
+        </div>
+      </div>
 
       <div
         v-if="!isRequestOngoing && hasLoaded && !registers.length"
@@ -777,6 +890,102 @@ onBeforeUnmount(() => {
 </template>
 
 <style lang="scss">
+
+  .trash-description-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    line-height: 16px;
+    letter-spacing: 0;
+    color: #454545;
+  }
+
+  .trash-description-title {
+    color: #454545;
+  }
+
+  .trash-description-subtitle {
+    color: #878787;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .trash-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .trash-card {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px;
+    border-radius: 16px;
+    background-color: #F6F6F6;
+  }
+
+  .trash-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .trash-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-weight: 400;
+    font-size: 16px;
+    line-height: 16px;
+    letter-spacing: 0;
+    color: #878787;
+  }
+
+  .trash-card-separator {
+    width: 1px;
+    height: 16px;
+    background-color: #BFBFBF;
+  }
+
+  .trash-card-status {
+    flex-shrink: 0;
+    padding-inline: 12px;
+  }
+
+  .trash-card-body {
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+  }
+
+  .trash-card-title {
+    font-weight: 600;
+    font-size: 16px;
+    line-height: 16px;
+    letter-spacing: 0;
+    color: #454545;
+  }
+
+  .trash-card-subtitle,
+  .trash-card-user {
+    font-weight: 400;
+    font-size: 14px;
+    line-height: 16px;
+    letter-spacing: 0;
+    color: #878787;
+  }
+
+  // One equal column per visible button: a single button takes the full width
+  .trash-card-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
   .v-select .v-field .v-field__input > input {
     align-self: center !important;
   }

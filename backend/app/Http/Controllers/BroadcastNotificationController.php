@@ -3,12 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\BroadcastNotificationRequest;
-use App\Models\AdminNotification;
-use App\Services\BroadcastNotificationService;
+
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+
+use App\Models\AdminNotification;
+use App\Models\SupplierActivity;
+
+use App\Services\BroadcastNotificationService;
+
 use Spatie\Permission\Middlewares\PermissionMiddleware;
 
 class BroadcastNotificationController extends Controller
@@ -81,7 +87,26 @@ class BroadcastNotificationController extends Controller
     public function store(BroadcastNotificationRequest $request): JsonResponse
     {
         try {
-            $broadcast = $this->broadcasts->send($request->validated(), Auth::user());
+            // Same transaction: if logging fails nothing is queued, so retrying can't send duplicates
+            $broadcast = DB::transaction(function () use ($request) {
+                $broadcast = $this->broadcasts->send($request->validated(), Auth::user());
+
+                SupplierActivity::createActivity([
+                    'entity_id' => $broadcast->id,
+                    'entity_type' => 'notifications',
+                    'action_type' => 'create_notification',
+                    'title' => 'Notis #'.$broadcast->id.' skapad',
+                    'description' => 'Notisen har köats för utskick.',
+                    'icon' => 'custom-alarm',
+                    'route' => '/dashboard/admin/notifications',
+                    'metadata' => json_encode([
+                        'broadcast_id' => $broadcast->id,
+                        'new_values' => $broadcast->only(['title', 'subtitle', 'route', 'audience']),
+                    ]),
+                ]);
+
+                return $broadcast;
+            });
         } catch (\Throwable $exception) {
             Log::error('Failed to queue broadcast notification', ['error' => $exception->getMessage()]);
 
@@ -122,7 +147,31 @@ class BroadcastNotificationController extends Controller
         }
 
         try {
-            $deletedNotifications = $this->broadcasts->delete($broadcast);
+            // Without its activity the broadcast would never show up in the trash
+            $deletedNotifications = DB::transaction(function () use ($broadcast) {
+                $hidden = $this->broadcasts->delete($broadcast);
+
+                SupplierActivity::createActivity([
+                    'entity_id' => $broadcast->id,
+                    'entity_type' => 'notifications',
+                    'action_type' => 'delete_notification',
+                    'title' => 'Notis #'.$broadcast->id.' borttagen',
+                    'description' => 'Notisen har tagits bort.',
+                    'icon' => 'custom-alarm',
+                    'route' => null,
+                    'metadata' => json_encode([
+                        'broadcast_id' => $broadcast->id,
+                        'old_values' => $broadcast->only(['title', 'subtitle', 'route', 'audience']),
+                    ]),
+                ]);
+
+                // Older activities must not link to a deleted notification
+                SupplierActivity::where('entity_id', $broadcast->id)
+                    ->where('entity_type', 'notifications')
+                    ->update(['route' => null]);
+
+                return $hidden;
+            });
         } catch (\Throwable $exception) {
             Log::error('Failed to delete broadcast notification', [
                 'broadcast_id' => $broadcast->id,

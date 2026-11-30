@@ -1,5 +1,4 @@
 import { formatDateTime, formatDateYMD, formatNumber, formatNumberInteger, formatCommentDate } from '@/@core/utils/formatters'
-import plans from '@/api/plans'
 
 const formatterRegistry = {
   formatDateTime,
@@ -694,6 +693,12 @@ export const activityVisibleFieldsByModule = {
     customField('provider', value => helpVideoProviderLabels.get(normalizeComparableValue(value)) ?? value, { label: 'Leverantör' }),
     textField('thumbnail_url', { label: 'Miniatyrbild' }),
     textField('state_id', { label: 'Status' }),
+  ],
+  notifications: [
+    textField('title', { label: 'Titel' }),
+    textField('subtitle', { label: 'Underrubrik' }),
+    textField('route', { label: 'Länk' }),
+    textField('audience', { label: 'Målgrupp' }),
   ]
 }
 

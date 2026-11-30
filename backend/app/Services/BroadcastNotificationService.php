@@ -102,17 +102,15 @@ class BroadcastNotificationService
     }
 
     /**
-     * Delete a broadcast together with the notifications it delivered to users
-     * (removes them from every user's bell). Returns the number of user notifications deleted.
+     * Move a broadcast to the trash. The notifications it delivered are kept but hidden
+     * from every user's bell. Returns the number of user notifications hidden.
      */
     public function delete(AdminNotification $broadcast): int
     {
-        return DB::transaction(function () use ($broadcast) {
-            $deleted = Notification::query()->where('broadcast_id', $broadcast->id)->delete();
-            $broadcast->delete();
+        $hidden = Notification::query()->where('broadcast_id', $broadcast->id)->count();
+        $broadcast->delete();
 
-            return $deleted;
-        });
+        return $hidden;
     }
 
     public function send(array $data, User $admin): AdminNotification

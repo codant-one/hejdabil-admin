@@ -234,6 +234,7 @@ class HelpCategoryController extends Controller
                 ], 404);
             
             $oldValues = $helpCategory->only(['name', 'label', 'state_id', 'icon']);
+            $videoIds = $helpCategory->videos()->pluck('id')->all();
 
             $helpCategory->deleteHelpCategory($id);
 
@@ -247,6 +248,7 @@ class HelpCategoryController extends Controller
                 'route' => null,
                 'metadata' => json_encode([
                     'help_category_id' => $helpCategory->id,
+                    'video_ids' => $videoIds,
                     'old_values' => $oldValues
                 ])
             ]);

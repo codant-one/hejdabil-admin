@@ -64,7 +64,9 @@ const modules = [
   { name: 'Land', id: 'countries' },
   { name: 'Planer', id: 'plans'},
   { name: 'Hjälpkategorier', id: 'help_categories' },
-  { name: 'Hjälpvideor', id: 'help_videos' }
+  { name: 'Hjälpvideor', id: 'help_videos' },
+  { name: 'Notifikationer', id: 'notifications' },
+  { name: 'Papperskorg', id: 'trash' }
 ]
 
 const MODULE_PERMISSION_SUBJECTS = {
@@ -85,7 +87,9 @@ const MODULE_PERMISSION_SUBJECTS = {
   countries: ['countries'],
   plans: ['plans'],
   help_categories: ['help-categories'],
-  help_videos: ['help-videos']
+  help_videos: ['help-videos'],
+  notifications: ['notifications'],
+  trash: ['trash']
 }
 
 const hasModuleAccess = moduleId => {
@@ -152,10 +156,12 @@ const activityModuleLabels = {
   plans: 'Planer',
   help_categories: 'Hjälpkategorier',
   help_videos: 'Hjälpvideor',
+  notifications: 'Notifikationer',
   trash: 'Papperskorg'
 }
 
 const activityModuleSingularLabels = {
+  notifications: 'Notis',
   users_admin: 'Användare',
   users: 'Mitt team',
   roles: 'Roller',

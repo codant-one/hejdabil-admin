@@ -5,10 +5,11 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class HelpCategory extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $fillable = ['name', 'label', 'icon'];
 
@@ -95,10 +96,18 @@ class HelpCategory extends Model
     public static function deleteHelpCategories($ids) {
         foreach ($ids as $id) {
             $helpCategory = self::find($id);
-            $helpCategory->delete();
 
-            if($helpCategory->icon)
-                deleteFile($helpCategory->icon);
+            // Soft deletes don't trigger the database cascade, so trash the videos too
+            $helpCategory->videos()->delete();
+            $helpCategory->delete();
         }
+    }
+
+    // Called when restoring from the trash: bring back the videos deleted with the category
+    public static function restoreItem($id, $metadata) {
+        HelpVideo::onlyTrashed()
+            ->where('help_category_id', $id)
+            ->whereIn('id', $metadata->video_ids ?? [])
+            ->restore();
     }
 }

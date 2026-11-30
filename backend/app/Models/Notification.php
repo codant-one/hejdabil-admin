@@ -10,9 +10,15 @@ class Notification extends Model
 {
     use HasFactory;
 
+    public const VISIBLE_BROADCAST_SCOPE = 'visible_broadcast';
+
     protected $guarded = [];
 
     /**** Relationship ****/
+    public function broadcast() {
+        return $this->belongsTo(AdminNotification::class, 'broadcast_id');
+    }
+
     public function user() {
         return $this->belongsTo(User::class);
     }

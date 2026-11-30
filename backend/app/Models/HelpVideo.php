@@ -5,11 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class HelpVideo extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $fillable = [
         'help_category_id', 'state_id', 'title', 'description', 'slug',
@@ -170,10 +171,20 @@ class HelpVideo extends Model
         foreach ($ids as $id) {
             $helpVideo = self::find($id);
             $helpVideo->delete();
-
-            if($helpVideo->thumbnail_url && str_starts_with($helpVideo->thumbnail_url, 'help-videos/'))
-                deleteFile($helpVideo->thumbnail_url);
         }
+    }
+
+    public function deleteThumbnailFile(): void
+    {
+        if ($this->thumbnail_url && str_starts_with($this->thumbnail_url, 'help-videos/'))
+            deleteFile($this->thumbnail_url);
+    }
+
+    // Called when restoring from the trash: a video can't stay under a trashed category
+    public static function restoreItem($id, $metadata) {
+        $helpVideo = self::find($id);
+
+        HelpCategory::onlyTrashed()->find($helpVideo?->help_category_id)?->restore();
     }
 
 }

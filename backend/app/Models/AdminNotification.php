@@ -5,9 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class AdminNotification extends Model
 {
+    use SoftDeletes;
+
     public const AUDIENCE_ALL = 'all';
     public const AUDIENCE_ROLES = 'roles';
     public const AUDIENCE_USERS = 'users';

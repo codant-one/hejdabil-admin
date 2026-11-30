@@ -35,6 +35,12 @@ class NotificationUnreadCountTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('user_id')->nullable();
             $table->boolean('read')->default(false);
+            $table->unsignedBigInteger('broadcast_id')->nullable();
+        });
+        // Queried by the Notification scope that hides trashed broadcasts.
+        Schema::create('admin_notifications', function (Blueprint $table) {
+            $table->id();
+            $table->softDeletes();
         });
     }
 

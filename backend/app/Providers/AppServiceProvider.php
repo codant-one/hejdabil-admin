@@ -34,7 +34,8 @@ use App\Models\{
     Notification
 };
 
-use Spatie\Permission\Models\{Permission, Role};
+use Spatie\Permission\Models\Permission;
+use App\Models\Role; // Model events only fire for the class the app actually uses
 
 class AppServiceProvider extends ServiceProvider
 {

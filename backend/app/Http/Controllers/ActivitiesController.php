@@ -32,6 +32,9 @@ use App\Models\Country;
 use App\Models\Plan;
 use App\Models\HelpCategory;
 use App\Models\HelpVideo;
+use App\Models\Note;
+use App\Models\AdminNotification;
+
 use Illuminate\Broadcasting\Broadcasters\NullBroadcaster;
 
 class ActivitiesController extends Controller
@@ -53,7 +56,7 @@ class ActivitiesController extends Controller
     private const MODULES = [
         'users_admin' => User::class,
         'roles' => Role::class,
-        'users' => User::class,
+        'users' => Supplier::class, // Team member activities store the supplier id as entity_id
         'suppliers' => Supplier::class,
         'suppliers_invoices' => SupplierInvoice::class,
         'clients' => Client::class,
@@ -61,6 +64,7 @@ class ActivitiesController extends Controller
         'vehicles' => Vehicle::class,
         'agreements' => Agreement::class,
         'documents' => Document::class,
+        'notes' => Note::class,
         'payouts' => Payout::class,
         'brands' => Brand::class,
         'models' => CarModel::class,
@@ -70,6 +74,7 @@ class ActivitiesController extends Controller
         'plans' => Plan::class,
         'help_categories' => HelpCategory::class,
         'help_videos' => HelpVideo::class,
+        'notifications' => AdminNotification::class, // Broadcasts sent by administrators
     ];
 
 
@@ -85,7 +90,9 @@ class ActivitiesController extends Controller
         
             $query = SupplierActivity::with([
                                 'user' => fn($u) => $u->select('id', 'name', 'last_name', 'email', 'avatar', 'deleted_at')->withTrashed(),
-                                'user.userDetail:user_id,avatar_id,logo'
+                                'user.userDetail:user_id,avatar_id,logo',
+                                'supplier' => fn($s) => $s->select('id', 'user_id', 'deleted_at')->withTrashed(),
+                                'supplier.user:id,name,last_name,deleted_at'
                             ])
                             ->where(function ($actionQuery) use ($request) {
                                 if ($request->has('action')) {
@@ -147,6 +154,9 @@ class ActivitiesController extends Controller
             $activities->setCollection(
                 $activityMetadataResolver->enrichCollection($activities->getCollection())
             );
+
+            // Skip Supplier appended attributes: only the related user name is needed
+            $activities->getCollection()->each(fn ($activity) => $activity->supplier?->setAppends([]));
 
             $supplier_id = null;
             $current_supplier_id = null;
@@ -280,6 +290,8 @@ class ActivitiesController extends Controller
             $activity->update();
 
             SupplierActivity::createActivity([
+                // Keep the owner, so the supplier also sees what an administrator did with its records
+                'supplier_id' => $activity->supplier_id,
                 'entity_id' => $activity->id,
                 'entity_type' => 'trash',
                 'action_type' => 'delete_trash',
@@ -351,16 +363,17 @@ class ActivitiesController extends Controller
             }
 
             SupplierActivity::createActivity([
+                'supplier_id' => $activity->supplier_id,
                 'entity_id' => $activity->id,
                 'entity_type' => 'trash',
                 'action_type' => 'update_trash',
-                'title' => $title.' (borttaget) återställt',
+                'title' => $title.' återställt',
                 'description' => 'Ett borttaget register har återställts.',
                 'icon' => 'custom-waste',
                 'route' => null,
                 'metadata' => json_encode([
                     'activity_id' => $activity->id,
-                    'title' => $title.' (borttaget) återställt',
+                    'title' => $title.' återställt',
                 ])
             ]);
 
@@ -472,6 +485,9 @@ class ActivitiesController extends Controller
 
             if ($this->canViewWithPlan($user, 'my-team'))
                 $allowEntityType('users');
+
+            if ($this->canViewWithPlan($user, 'trash'))
+                $allowEntityType('trash');
 
             if ($this->canViewWithPlan($user, 'payouts'))
                 $allowEntityType('payouts');

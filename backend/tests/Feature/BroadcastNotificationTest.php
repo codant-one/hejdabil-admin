@@ -3,25 +3,32 @@
 namespace Tests\Feature;
 
 use App\Events\UserNotificationEvent;
-use App\Http\Middleware\CheckUserInactivity;
-use App\Http\Middleware\EnforceSubscriptionReadOnly;
-use App\Http\Middleware\VerifyJwt;
-use App\Jobs\SendBroadcastNotificationChunkJob;
-use App\Jobs\SendPushNotificationJob;
-use App\Models\AdminNotification;
-use App\Models\Notification;
-use App\Models\Role;
-use App\Models\User;
+
 use Database\Seeders\StateSeeder;
+
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
+
 use Tests\TestCase;
+
+use App\Http\Middleware\CheckUserInactivity;
+use App\Http\Middleware\EnforceSubscriptionReadOnly;
+use App\Http\Middleware\VerifyJwt;
+
+use App\Jobs\SendBroadcastNotificationChunkJob;
+use App\Jobs\SendPushNotificationJob;
+
+use App\Models\AdminNotification;
+use App\Models\Notification;
+use App\Models\Role;
+use App\Models\User;
 
 class BroadcastNotificationTest extends TestCase
 {
@@ -54,6 +61,7 @@ class BroadcastNotificationTest extends TestCase
 
         require_once database_path('migrations/2023_06_05_003546_create_permission_tables.php');
         (new \CreatePermissionTables())->up();
+        (require database_path('migrations/2026_11_23_110238_add_soft_deletes_to_roles_table.php'))->up();
 
         // Real `notifications` schema (create + alter supplier_id).
         Schema::create('notifications', function (Blueprint $table) {
@@ -76,6 +84,23 @@ class BroadcastNotificationTest extends TestCase
 
         (require database_path('migrations/2026_11_22_000000_create_admin_notifications_table.php'))->up();
         (require database_path('migrations/2026_11_22_000100_add_broadcast_id_to_notifications_table.php'))->up();
+        (require database_path('migrations/2026_11_29_000003_add_soft_deletes_to_admin_notifications_table.php'))->up();
+
+        // Only the columns written when an activity is logged.
+        Schema::create('supplier_activities', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->unsignedBigInteger('supplier_id')->nullable();
+            $table->unsignedBigInteger('entity_id');
+            $table->string('entity_type');
+            $table->string('action_type');
+            $table->string('title');
+            $table->text('description')->nullable();
+            $table->string('icon')->nullable();
+            $table->string('route')->nullable();
+            $table->longText('metadata')->nullable();
+            $table->timestamps();
+        });
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
@@ -194,8 +219,10 @@ class BroadcastNotificationTest extends TestCase
         $this->postJson('/api/admin/notifications-broadcast', $this->payload())->assertForbidden();
         $this->deleteJson("/api/admin/notifications-broadcast/{$broadcastId}")->assertForbidden();
 
+        Role::create(['name' => 'Staff', 'guard_name' => 'api']); // logging an activity requires a role
+
         // create only: can send (and see the history), cannot delete
-        $creator = $this->makeUser('Creator');
+        $creator = $this->makeUser('Creator', 'Staff');
         $creator->givePermissionTo('create notifications');
         $this->actingAs($creator, 'api');
         $this->getJson('/api/admin/notifications-broadcast')->assertOk();
@@ -203,14 +230,14 @@ class BroadcastNotificationTest extends TestCase
         $this->deleteJson("/api/admin/notifications-broadcast/{$broadcastId}")->assertForbidden();
 
         // delete only: can delete, cannot send
-        $deleter = $this->makeUser('Deleter');
+        $deleter = $this->makeUser('Deleter', 'Staff');
         $deleter->givePermissionTo('delete notifications');
         $this->actingAs($deleter, 'api');
         $this->postJson('/api/admin/notifications-broadcast', $this->payload())->assertForbidden();
         $this->deleteJson("/api/admin/notifications-broadcast/{$broadcastId}")->assertOk();
     }
 
-    public function test_deleting_a_sent_broadcast_removes_it_and_the_users_notifications(): void
+    public function test_deleting_a_sent_broadcast_trashes_it_and_hides_the_users_notifications(): void
     {
         $sara = $this->makeUser('Sara', 'Supplier');
         $this->postJson('/api/admin/notifications-broadcast', $this->payload())->assertCreated();
@@ -233,6 +260,26 @@ class BroadcastNotificationTest extends TestCase
         $this->deleteJson("/api/admin/notifications-broadcast/{$broadcast->id}")
             ->assertNotFound()
             ->assertJsonPath('message', 'Notisen hittades inte');
+
+        // Sending is logged too, without a link once the broadcast is deleted.
+        $this->assertDatabaseHas('supplier_activities', [
+            'entity_type' => 'notifications', 'entity_id' => $broadcast->id, 'action_type' => 'create_notification', 'route' => null,
+        ]);
+
+        // The deletion is logged so it shows up in the trash.
+        $this->assertDatabaseHas('supplier_activities', [
+            'entity_type' => 'notifications', 'entity_id' => $broadcast->id, 'action_type' => 'delete_notification',
+        ]);
+
+        // Restoring brings the users' notifications back.
+        AdminNotification::onlyTrashed()->findOrFail($broadcast->id)->restore();
+        $this->assertSame(3, Notification::count());
+
+        // Permanent deletion removes them, but not the unrelated one.
+        $broadcast->refresh()->delete();
+        AdminNotification::withTrashed()->findOrFail($broadcast->id)->forceDelete();
+        $this->assertSame(0, AdminNotification::withTrashed()->count());
+        $this->assertSame([$other->id], Notification::withoutGlobalScopes()->pluck('id')->all());
     }
 
     public function test_a_broadcast_in_progress_cannot_be_deleted(): void
