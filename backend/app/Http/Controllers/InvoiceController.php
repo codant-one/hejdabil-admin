@@ -210,7 +210,10 @@ class InvoiceController extends Controller
                     'feedback' => 'not_found',
                     'message' => 'Fakturan hittades inte'
                 ], 404);
-            
+
+            if ($blocked = $this->inUseResponse($invoice, 'Attributet kan inte tas bort.'))
+                return $blocked;
+
             $oldValues = $invoice->only(['name', 'description', 'type_id']);
 
             $invoice->deleteInvoice($id);

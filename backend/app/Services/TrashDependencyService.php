@@ -12,6 +12,7 @@ use App\Models\CarModel;
 use App\Models\Country;
 use App\Models\Currency;
 use App\Models\HelpCategory;
+use App\Models\Invoice;
 use App\Models\Plan;
 use App\Models\Role;
 use App\Models\Supplier;
@@ -36,7 +37,17 @@ class TrashDependencyService
         Currency::class,
         Country::class,
         Plan::class,
+        Invoice::class,
     ];
+
+    // Tables whose "detail" JSON holds invoice lines made of {id, value} pairs
+    private const INVOICE_LINE_TABLES = [
+        'billings',
+        'supplier_invoices',
+    ];
+
+    // Line ids the invoice forms reserve for the discount percentage and its flag
+    private const DISCOUNT_LINE_IDS = [5, 6];
 
     // Swedish names shown to the user when a deletion is refused
     private const TABLE_LABELS = [
@@ -50,6 +61,8 @@ class TrashDependencyService
         'vehicle_clients' => 'fordonskunder',
         'suppliers' => 'leverantörer',
         'archived_contacts' => 'arkiverade kontakter',
+        'billings' => 'fakturor',
+        'supplier_invoices' => 'leverantörsfakturor',
     ];
 
     /** model => [[table, column], ...] */
@@ -154,6 +167,10 @@ class TrashDependencyService
 
     private function referencingTables(Model $item): array
     {
+        if ($item instanceof Invoice) {
+            return $this->invoiceAttributeUsageTables($item);
+        }
+
         $blocking = [];
 
         foreach (self::DEPENDENCIES[get_class($item)] ?? [] as [$table, $column]) {
@@ -163,6 +180,26 @@ class TrashDependencyService
         }
 
         return array_values(array_unique($blocking));
+    }
+
+    /**
+     * Invoice attributes have no foreign key: their ids are stored inside each invoice line.
+     * The quotes of a text typed by the user are escaped, so they can't match.
+     */
+    private function invoiceAttributeUsageTables(Invoice $attribute): array
+    {
+        // Every line has these ids, but they hold the discount: the forms overwrite
+        // whatever an attribute with the same id would have stored there
+        if (in_array((int) $attribute->id, self::DISCOUNT_LINE_IDS, true)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            self::INVOICE_LINE_TABLES,
+            fn ($table) => DB::table($table)
+                ->where('detail', 'LIKE', '%{"id":'.(int) $attribute->id.',%')
+                ->exists()
+        ));
     }
 
     /**

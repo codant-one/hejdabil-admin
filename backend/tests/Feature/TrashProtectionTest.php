@@ -8,10 +8,12 @@ use App\Http\Middleware\VerifyJwt;
 use App\Models\Agreement;
 use App\Models\Brand;
 use App\Models\CarModel;
+use App\Models\Invoice;
 use App\Models\Role;
 use App\Models\SupplierActivity;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Services\TrashDependencyService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
@@ -99,6 +101,20 @@ class TrashProtectionTest extends TestCase
                 $table->id();
                 $table->unsignedBigInteger('vehicle_id');
                 $table->string('file')->nullable();
+            });
+        }
+
+        Schema::create('invoices', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        foreach (['billings', 'supplier_invoices'] as $name) {
+            Schema::create($name, function (Blueprint $table) {
+                $table->id();
+                $table->text('detail')->nullable();
             });
         }
 
@@ -408,6 +424,42 @@ class TrashProtectionTest extends TestCase
 
         $this->assertNull(Vehicle::withTrashed()->find($vehicle->id));
         $this->assertSame(0, Agreement::withTrashed()->whereIn('id', $agreementIds)->count());
+    }
+
+    public function test_an_invoice_attribute_used_in_an_invoice_line_cannot_be_trashed(): void
+    {
+        $this->allowAll();
+        $used = Invoice::create(['name' => 'Antal']);
+        // Never used, although its id is the start of another one and appears in a typed text
+        $unused = Invoice::forceCreate(['id' => 10, 'name' => 'Ny']);
+        DB::table('supplier_invoices')->insert(['detail' => json_encode([[
+            ['id' => $used->id, 'value' => '{"id":10,'],
+            ['id' => 100, 'value' => 1],
+        ]])]);
+
+        $this->deleteJson("/api/invoices/{$used->id}")
+            ->assertStatus(409)
+            ->assertJsonPath('data.dependencies', ['supplier_invoices'])
+            ->assertJsonPath('data.used_by', 'leverantörsfakturor');
+
+        $this->assertNotNull(Invoice::find($used->id));
+        $this->assertSame([], (new TrashDependencyService())->softDeleteBlockingTables($unused));
+    }
+
+    public function test_the_discount_fields_of_a_line_do_not_keep_an_attribute_in_use(): void
+    {
+        // Same shape the invoice forms store: 5 is the discount and 6 its flag
+        DB::table('billings')->insert(['detail' => json_encode([[
+            ['id' => 1, 'value' => 'Bil'],
+            ['id' => 5, 'value' => 0],
+            ['id' => 6, 'value' => false],
+        ]])]);
+
+        foreach ([5, 6] as $id) {
+            $attribute = Invoice::forceCreate(['id' => $id, 'name' => 'Ny']);
+
+            $this->assertSame([], (new TrashDependencyService())->softDeleteBlockingTables($attribute));
+        }
     }
 
     public function test_soft_delete_keeps_the_file_and_purging_removes_it(): void
