@@ -26,12 +26,15 @@ class Controller extends BaseController
             return null;
         }
 
+        $usedBy = $dependencies->describe($tables);
+
         return response()->json([
             'success' => false,
             'feedback' => 'has_dependencies',
-            'message' => $message.' Används av: '.$dependencies->describe($tables).'.',
+            'message' => $message.' Används av: '.$usedBy.'.',
             'data' => [
-                'dependencies' => $tables
+                'dependencies' => $tables,
+                'used_by' => $usedBy
             ]
         ], 409);
     }

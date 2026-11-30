@@ -11,6 +11,7 @@ import { openExternalLink } from '@/composables/useExternalLink'
 import AddNewModelDrawer from './AddNewModelDrawer.vue' 
 import AddNewModelMobile from './AddNewModelMobile.vue' 
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
+import InUseDialog from "@/components/dialogs/InUseDialog.vue";
 import html2pdf from 'html2pdf.js';
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
 
@@ -30,6 +31,8 @@ const totalModels = ref(0)
 const isRequestOngoing = ref(true)
 const isAddNewModelDrawerVisible = ref(false)
 const isConfirmDeleteDialogVisible = ref(false)
+const isInUseDialogVisible = ref(false)
+const inUseBy = ref('')
 const isDialogOpen = ref(false)
 const isModelFormEdited = ref(false);
 const isConfirmLeaveVisible = ref(false);
@@ -152,6 +155,13 @@ const removeModel = async () => {
   let res = await modelsStores.deleteModel(selectedModel.value.id)
     .catch(error => ({ data: error }))
   selectedModel.value = {}
+
+  if (res.data.feedback === 'has_dependencies') {
+    inUseBy.value = res.data.data.used_by
+    isInUseDialogVisible.value = true
+
+    return true
+  }
 
   advisor.value = {
     type: res.data.success ? 'success' : 'error',
@@ -857,6 +867,13 @@ onBeforeUnmount(() => {
         </VCardText>
       </VCard>
     </VDialog>
+
+    <!-- 👉 Record in use -->
+    <InUseDialog
+      v-model:is-dialog-visible="isInUseDialogVisible"
+      title="Modellen kan inte tas bort"
+      :used-by="inUseBy"
+    />
 
     <!-- 👉 Confirm Delete -->
     <VDialog

@@ -10,6 +10,7 @@ import { openExternalLink } from '@/composables/useExternalLink'
 import AddNewBrandDrawer from './AddNewBrandDrawer.vue' 
 import AddNewBrandMobile from './AddNewBrandMobile.vue' 
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
+import InUseDialog from "@/components/dialogs/InUseDialog.vue";
 import html2pdf from 'html2pdf.js';
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
 
@@ -28,6 +29,8 @@ const isRequestOngoing = ref(true)
 const isAddNewBrandDrawerVisible = ref(false)
 const isDialogOpen = ref(false)
 const isConfirmDeleteDialogVisible = ref(false)
+const isInUseDialogVisible = ref(false)
+const inUseBy = ref('')
 const isBrandFormEdited = ref(false);
 const isConfirmLeaveVisible = ref(false);
 const leaveContext = ref(null); // 'mobile' | 'route' | null
@@ -171,6 +174,13 @@ const removeBrand = async () => {
   let res = await brandsStores.deleteBrand(selectedBrand.value.id)
     .catch(error => ({ data: error }))
   selectedBrand.value = {}
+
+  if (res.data.feedback === 'has_dependencies') {
+    inUseBy.value = res.data.data.used_by
+    isInUseDialogVisible.value = true
+
+    return true
+  }
 
   advisor.value = {
     type: res.data.success ? 'success' : 'error',
@@ -834,6 +844,13 @@ onBeforeUnmount(() => {
         </VCardText>
       </VCard>
     </VDialog>
+
+    <!-- 👉 Record in use -->
+    <InUseDialog
+      v-model:is-dialog-visible="isInUseDialogVisible"
+      title="Märket kan inte tas bort"
+      :used-by="inUseBy"
+    />
 
     <!-- 👉 Confirm Delete -->
     <VDialog

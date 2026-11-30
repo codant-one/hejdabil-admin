@@ -10,6 +10,7 @@ import { excelParser } from '@/plugins/csv/excelParser'
 import AddNewPlanDrawer from './AddNewPlanDrawer.vue' 
 import AddNewPlanMobile from './AddNewPlanMobile.vue'
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
+import InUseDialog from "@/components/dialogs/InUseDialog.vue";
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
 
 const { width: windowWidth } = useWindowSize();
@@ -26,6 +27,8 @@ const totalPlans = ref(0)
 const isRequestOngoing = ref(true)
 const isAddNewPlanDrawerVisible = ref(false)
 const isConfirmDeleteDialogVisible = ref(false)
+const isInUseDialogVisible = ref(false)
+const inUseBy = ref('')
 const isConfirmActiveDialogVisible = ref(false)
 const isDialogOpen = ref(false)
 const isPlanFormEdited = ref(false);
@@ -187,12 +190,20 @@ const removePlan = async () => {
         isRequestOngoing.value = false
     })
     .catch((err) => {
+        isRequestOngoing.value = false
+
+        if (err.feedback === 'has_dependencies') {
+            inUseBy.value = err.data.used_by
+            isInUseDialogVisible.value = true
+
+            return
+        }
+
         advisor.value = {
             type: 'error',
             message: err.message,
             show: true
         }
-        isRequestOngoing.value = false
     })
 
   selectedPlan.value = {}
@@ -967,6 +978,13 @@ onBeforeUnmount(() => {
         </VCardText>
       </VCard>
     </VDialog>
+
+    <!-- 👉 Record in use -->
+    <InUseDialog
+      v-model:is-dialog-visible="isInUseDialogVisible"
+      title="Planen kan inte tas bort"
+      :used-by="inUseBy"
+    />
 
     <!-- 👉 Confirm Delete -->
     <VDialog

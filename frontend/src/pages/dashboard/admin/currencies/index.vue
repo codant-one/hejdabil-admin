@@ -9,6 +9,7 @@ import { excelParser } from '@/plugins/csv/excelParser'
 import AddNewCurrencyDrawer from './AddNewCurrencyDrawer.vue' 
 import AddNewCurrencyMobile from './AddNewCurrencyMobile.vue' 
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
+import InUseDialog from "@/components/dialogs/InUseDialog.vue";
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
 import html2pdf from 'html2pdf.js';
 
@@ -26,6 +27,8 @@ const totalCurrencies = ref(0)
 const isRequestOngoing = ref(true)
 const isAddNewCurrencyDrawerVisible = ref(false)
 const isConfirmDeleteDialogVisible = ref(false)
+const isInUseDialogVisible = ref(false)
+const inUseBy = ref('')
 const isConfirmActiveDialogVisible = ref(false)
 const isDialogOpen = ref(false)
 const isCurrencyFormEdited = ref(false);
@@ -178,6 +181,13 @@ const removeCurrency = async () => {
   let res = await currenciesStores.deleteCurrency(selectedCurrency.value.id)
     .catch(error => ({ data: error }))
   selectedCurrency.value = {}
+
+  if (res.data.feedback === 'has_dependencies') {
+    inUseBy.value = res.data.data.used_by
+    isInUseDialogVisible.value = true
+
+    return true
+  }
 
   advisor.value = {
     type: res.data.success ? 'success' : 'error',
@@ -930,6 +940,13 @@ onBeforeUnmount(() => {
         </VCardText>
       </VCard>
     </VDialog>
+
+    <!-- 👉 Record in use -->
+    <InUseDialog
+      v-model:is-dialog-visible="isInUseDialogVisible"
+      title="Valutan kan inte tas bort"
+      :used-by="inUseBy"
+    />
 
     <!-- 👉 Confirm Delete -->
     <VDialog
