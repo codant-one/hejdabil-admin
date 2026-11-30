@@ -764,6 +764,34 @@ onBeforeUnmount(() => {
       
     </VCard>
 
+    <!-- 👉 Mobile Filter Dialog -->
+    <VDialog
+      v-model="filtreraMobile"
+      transition="dialog-bottom-transition"
+      content-class="dialog-bottom-full-width"
+    >
+      <VCard>
+        <!-- There are many modules, so the list scrolls inside the dialog -->
+        <VList class="trash-filter-list">
+          <VListItem
+            v-for="module in availableModules"
+            :key="module.id"
+            @click="updateStateId(module.id)"
+          >
+            <template #prepend>
+              <VListItemAction>
+                <VCheckbox
+                  :model-value="module.id === state_id"
+                  true-icon="custom-checked-checkbox"
+                  false-icon="custom-unchecked-checkbox"
+              /></VListItemAction>
+            </template>
+            <VListItemTitle>{{ module.name }}</VListItemTitle>
+          </VListItem>
+        </VList>
+      </VCard>
+    </VDialog>
+
     <!-- 👉 Confirm Delete -->
     <VDialog
       v-model="isConfirmDeleteDialogVisible"
@@ -1011,6 +1039,21 @@ onBeforeUnmount(() => {
   .status-chip-warning {
     background-color: #FFEC88 !important;
     border: 0px;
+  }
+
+  .trash-filter-list {
+    max-height: 70dvh;
+    overflow-y: auto;
+  }
+
+  // Same checkboxes as the billings filter
+  @media (max-width: 991px) {
+    .trash-filter-list .v-checkbox-btn .v-selection-control__input .v-icon.iconify--custom {
+      block-size: 24px !important;
+      font-size: 24px !important;
+      inline-size: 24px !important;
+      color: #454545 !important;
+    }
   }
 </style>
 <route lang="yaml">
