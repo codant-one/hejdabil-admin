@@ -12,6 +12,7 @@ use Spatie\Permission\Middlewares\PermissionMiddleware;
 
 use App\Services\ActivityMetadataResolver;
 use App\Services\CacheService;
+use App\Services\TrashDependencyService;
 
 use App\Models\SupplierActivity;
 use App\Models\User;
@@ -77,6 +78,19 @@ class ActivitiesController extends Controller
         'notifications' => AdminNotification::class, // Broadcasts sent by administrators
     ];
 
+    // Removing these from the trash only hides the entry, the record is kept
+    private const NOT_PURGEABLE_MODULES = [
+        'users',
+        'users_admin',
+        'clients',
+    ];
+
+    private const STATE_REMOVED = 5;
+
+    public function __construct()
+    {
+        $this->middleware(PermissionMiddleware::class . ':view trash|administrator')->only(['destroy', 'restoreItem']);
+    }
 
     /**
      * Display a listing of the resource.
@@ -236,38 +250,46 @@ class ActivitiesController extends Controller
                                 'user.userDetail:user_id,avatar_id,logo'
                             ])->find($id);
         
-            if (!$activity)
+            if (!$activity || !$this->canManageTrashActivity($activity))
                 return response()->json([
                     'success' => false,
                     'feedback' => 'not_found',
                     'message' => 'Registret hittades inte'
                 ], 404);
 
-            $notForceDelete = [
-                'users',
-                'users_admin',
-                'clients'
-            ];
+            $itemToDelete = $this->findTrashedItem($activity);
 
-            //Si no esta en la lista adminte forzar borrado por encima del
-            //softdelete.
-            if(!in_array($activity->entity_type, $notForceDelete)) {
+            if (!$itemToDelete)
+                return response()->json([
+                    'success' => false,
+                    'feedback' => 'not_found',
+                    'message' => 'Registret som skulle tas bort hittades inte i papperskorgen'
+                ], 404);
 
-                $idToRestore = $activity->entity_id;
-                $moduleClass = self::MODULES[$activity->entity_type];
-                $itemToRestore = $moduleClass::withTrashed()->find($idToRestore);
+            if (!in_array($activity->entity_type, self::NOT_PURGEABLE_MODULES, true)) {
 
-                if (!$itemToRestore)
+                $deletionMetadata = json_decode($activity->metadata ?? 'null');
+
+                $blockingTables = (new TrashDependencyService())
+                    ->blockingTables($itemToDelete, $deletionMetadata->agreement_ids ?? []);
+
+                if (!empty($blockingTables))
                     return response()->json([
                         'success' => false,
-                        'feedback' => 'not_found',
-                        'message' => 'Registret som skulle tas bort hittades inte'
-                    ], 404);
+                        'feedback' => 'has_dependencies',
+                        'message' => 'Registret kan inte tas bort permanent eftersom andra poster fortfarande använder det.',
+                        'data' => [
+                            'dependencies' => $blockingTables
+                        ]
+                    ], 409);
 
-                $itemToRestore->forceDelete();
+                if (method_exists($itemToDelete, 'purgeItem')) {
+                    $itemToDelete::purgeItem($itemToDelete->getKey(), $deletionMetadata);
+                }
+
+                $itemToDelete->forceDelete();
             }
 
-            
             $fields = [
                 'id',
                 'user_id',
@@ -286,7 +308,7 @@ class ActivitiesController extends Controller
             $metadata = json_decode($activity->metadata);
             $title = $metadata->title ?? $activity->title;
 
-            $activity->state_id = 5; //Remove
+            $activity->state_id = self::STATE_REMOVED;
             $activity->update();
 
             SupplierActivity::createActivity([
@@ -334,23 +356,24 @@ class ActivitiesController extends Controller
 
             $activity = SupplierActivity::find($id);
 
-            if (!$activity)
+            if (!$activity || !$this->canManageTrashActivity($activity))
                 return response()->json([
                     'success' => false,
                     'feedback' => 'not_found',
                     'message' => 'Registret hittades inte'
                 ], 404);
 
-            $idToRestore = $activity->entity_id;
-            $moduleClass = self::MODULES[$activity->entity_type];
-            $itemToRestore = $moduleClass::withTrashed()->find($idToRestore);
+            $itemToRestore = $this->findTrashedItem($activity);
 
             if (!$itemToRestore)
                 return response()->json([
                     'success' => false,
                     'feedback' => 'not_found',
-                    'message' => 'Registret som skulle återställas hittades inte'
+                    'message' => 'Registret som skulle återställas hittades inte i papperskorgen'
                 ], 404);
+
+            $idToRestore = $activity->entity_id;
+            $moduleClass = self::MODULES[$activity->entity_type];
 
             $itemToRestore->restore();
             $activity->update(['state_id' => 1]);
@@ -391,6 +414,46 @@ class ActivitiesController extends Controller
                 'exception' => $ex->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Suppliers and their team can only act on their own records, the same scope
+     * the listing applies. Other roles are limited by the permission middleware.
+     */
+    private function canManageTrashActivity(SupplierActivity $activity): bool
+    {
+        $user = Auth::user();
+
+        if ($user->hasAnyRole(['SuperAdmin', 'Administrator'])) {
+            return true;
+        }
+
+        if (!$user->hasAnyRole(['Supplier', 'User'])) {
+            return true;
+        }
+
+        $supplierId = $this->getCurrentSupplierId();
+
+        return (int) $activity->supplier_id === $supplierId;
+    }
+
+    /**
+     * Returns the record of a delete activity only while it is still in the trash,
+     * so no other activity can be used to force delete or restore a live record.
+     */
+    private function findTrashedItem(SupplierActivity $activity)
+    {
+        $moduleClass = self::MODULES[$activity->entity_type] ?? null;
+
+        if (
+            !$moduleClass
+            || !str_starts_with(strtolower((string) $activity->action_type), 'delete')
+            || (int) $activity->state_id === self::STATE_REMOVED
+        ) {
+            return null;
+        }
+
+        return $moduleClass::onlyTrashed()->find($activity->entity_id);
     }
 
     /**

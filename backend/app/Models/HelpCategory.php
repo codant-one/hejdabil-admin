@@ -13,6 +13,22 @@ class HelpCategory extends Model
 
     protected $fillable = ['name', 'label', 'icon'];
 
+    // Trashed videos, collected before the database cascade removes their rows
+    private array $videosToPurge = [];
+
+    protected static function booted(): void
+    {
+        static::forceDeleting(function (self $helpCategory) {
+            $helpCategory->videosToPurge = $helpCategory->videos()->withTrashed()->get()->all();
+        });
+
+        static::forceDeleted(function (self $helpCategory) {
+            foreach ($helpCategory->videosToPurge as $video) {
+                $video->deleteThumbnailFile();
+            }
+        });
+    }
+
     /**** Relationship ****/
     public function videos() {
         return $this->hasMany(HelpVideo::class, 'help_category_id', 'id');

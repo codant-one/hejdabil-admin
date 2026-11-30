@@ -148,7 +148,9 @@ const showDeleteDialog = modelData => {
 
 const removeModel = async () => {
   isConfirmDeleteDialogVisible.value = false
+  // A refused deletion rejects with the response body, which carries the reason
   let res = await modelsStores.deleteModel(selectedModel.value.id)
+    .catch(error => ({ data: error }))
   selectedModel.value = {}
 
   advisor.value = {

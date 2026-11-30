@@ -356,9 +356,11 @@ class VehicleController extends Controller
                 'icon' => 'custom-car',
                 'metadata' => json_encode([
                     'vehicle_id' => $vehicle->id,
+                    // Only these agreements come back, or are purged, with the vehicle
+                    'agreement_ids' => Agreement::relatedToVehicle($vehicle)->pluck('id')->all(),
                     'old_values' => $oldValues
                 ])
-            ]);            
+            ]);
 
             SupplierActivity::where('entity_id', $vehicle->id)
                 ->where('entity_type', 'vehicles')

@@ -317,7 +317,7 @@ const removeRegister = async () => {
 
   advisor.value = {
     type: res?.data?.success ? 'success' : 'error',
-    message: res?.data?.success ? 'Register borttagen!' : res?.message,
+    message: res?.data?.success ? 'Register borttagen!' : (res?.response?.data?.message ?? res?.message),
     show: true
   }
 

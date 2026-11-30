@@ -530,7 +530,10 @@ class DashboardController extends Controller
         try {
             $supplierId = $this->getCurrentSupplierId();
 
-            $activities = SupplierActivity::with(['user:id,name,last_name,avatar'])
+            // The history keeps showing who did it, even if that user is now deleted
+            $activities = SupplierActivity::with([
+                    'user' => fn ($query) => $query->select('id', 'name', 'last_name', 'avatar')->withTrashed()
+                ])
                 ->where('supplier_id', $supplierId)
                 ->orderByDesc('created_at')
                 ->limit(10)

@@ -207,7 +207,10 @@ class ModelController extends Controller
                     'feedback' => 'not_found',
                     'message' => 'Modell hittades inte'
                 ], 404);
-            
+
+            if ($blocked = $this->inUseResponse($model, 'Modellen kan inte tas bort.'))
+                return $blocked;
+
             $model->deleteModel($id);
 
             $fields = [

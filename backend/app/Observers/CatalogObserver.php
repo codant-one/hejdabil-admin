@@ -68,6 +68,8 @@ class CatalogObserver
             'App\Models\Client' => ['clients.all'],
             'Spatie\Permission\Models\Permission' => ['permissions.all'],
             'App\Models\Role' => ['roles.all'],
+            'App\Models\Country' => ['countries.all'],
+            'App\Models\Plan' => ['plans.all'],
         ];
 
         if (isset($cacheMap[$modelClass])) {

@@ -243,7 +243,10 @@ class BrandController extends Controller
                     'feedback' => 'not_found',
                     'message' => 'Märke hittades inte'
                 ], 404);
-            
+
+            if ($blocked = $this->inUseResponse($brand, 'Märket kan inte tas bort.'))
+                return $blocked;
+
             $fields = [
                 'name',
                 'url',
@@ -251,6 +254,8 @@ class BrandController extends Controller
             ];
 
             $oldValues = $brand->only($fields);
+            // Only these models come back when the brand is restored
+            $modelIds = $brand->models()->pluck('id')->all();
 
             $brand->deleteBrand($id);
 
@@ -263,6 +268,7 @@ class BrandController extends Controller
                 'icon' => 'custom-auto-2-ilager',
                 'metadata' => json_encode([
                     'brand_id' => $brand->id,
+                    'model_ids' => $modelIds,
                     'old_values' => $oldValues
                 ])
             ]);
@@ -273,7 +279,7 @@ class BrandController extends Controller
 
             return response()->json([
                 'success' => true,
-                'data' => [ 
+                'data' => [
                     'brand' => $brand
                 ]
             ], 200);

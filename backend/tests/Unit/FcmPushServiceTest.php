@@ -54,7 +54,13 @@ class FcmPushServiceTest extends TestCase
             $table->string('icon')->nullable();
             $table->string('route');
             $table->tinyInteger('read')->default(0);
+            $table->unsignedBigInteger('broadcast_id')->nullable();
             $table->timestamps();
+        });
+        // Queried by the Notification scope that hides trashed broadcasts.
+        Schema::create('admin_notifications', function (Blueprint $table) {
+            $table->id();
+            $table->softDeletes();
         });
 
         $migration = require database_path('migrations/2026_11_02_000000_create_push_tokens_table.php');

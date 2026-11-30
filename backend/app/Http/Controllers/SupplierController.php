@@ -417,6 +417,7 @@ class SupplierController extends Controller
                 'metadata' => json_encode([
                     'supplier_id' => $supplier->id,
                     'deletion_summary' => $deletionSummary,
+                    'branch_states' => Supplier::branchStates($supplier->id),
                 ])
             ]);
 
@@ -1407,6 +1408,7 @@ class SupplierController extends Controller
                 'metadata' => json_encode([
                     'supplier_id' => $supplier->id,
                     'old_values' => $oldValues,
+                    'branch_states' => Supplier::branchStates($supplier->id),
                 ])
             ]);
 

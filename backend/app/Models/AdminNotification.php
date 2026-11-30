@@ -42,6 +42,16 @@ class AdminNotification extends Model
         'sent_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        // The foreign key only nulls broadcast_id, which would make the hidden notifications visible again
+        static::forceDeleting(function (self $broadcast) {
+            $broadcast->notifications()
+                ->withoutGlobalScope(Notification::VISIBLE_BROADCAST_SCOPE)
+                ->delete();
+        });
+    }
+
     public static function stateId(string $label): int
     {
         return State::idByLabel($label);

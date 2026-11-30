@@ -21,6 +21,11 @@ class HelpVideo extends Model
 
     protected $appends = ['embed_url'];
 
+    protected static function booted(): void
+    {
+        static::forceDeleted(fn (self $helpVideo) => $helpVideo->deleteThumbnailFile());
+    }
+
     /**** Relationship ****/
     public function category() {
         return $this->belongsTo(HelpCategory::class, 'help_category_id', 'id');
@@ -182,9 +187,15 @@ class HelpVideo extends Model
 
     // Called when restoring from the trash: a video can't stay under a trashed category
     public static function restoreItem($id, $metadata) {
-        $helpVideo = self::find($id);
+        $category = HelpCategory::onlyTrashed()->find(self::find($id)?->help_category_id);
 
-        HelpCategory::onlyTrashed()->find($helpVideo?->help_category_id)?->restore();
+        if (!$category) {
+            return;
+        }
+
+        // The category comes back complete, otherwise the videos hidden with it would be unreachable
+        $category->restore();
+        HelpCategory::restoreItem($category->id, SupplierActivity::markDeletionAsRestored(['help_categories'], $category->id));
     }
 
 }

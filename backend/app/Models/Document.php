@@ -19,6 +19,16 @@ class Document extends Model
 
     protected $guarded = [];
 
+    protected static function booted(): void
+    {
+        // The file is only removed when the record leaves the trash for good
+        static::forceDeleted(function (self $document) {
+            if ($document->file) {
+                \Storage::disk('public')->delete($document->file);
+            }
+        });
+    }
+
     /**** Relationships ****/
     public function token(): HasOne {
         return $this->hasOne(Token::class, 'document_id', 'id')->latestOfMany('id');
@@ -119,9 +129,6 @@ class Document extends Model
     {
         $document = self::find($id);
         if ($document) {
-            if ($document->file) {
-                \Storage::disk('public')->delete($document->file);
-            }
             $document->delete();
         }
     }

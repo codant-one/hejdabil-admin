@@ -14,6 +14,18 @@ class Notification extends Model
 
     protected $guarded = [];
 
+    protected static function booted(): void
+    {
+        // Notifications of a trashed broadcast are kept, but hidden until it is restored
+        static::addGlobalScope(self::VISIBLE_BROADCAST_SCOPE, function ($query) {
+            $query->where(function ($visibleQuery) {
+                $visibleQuery
+                    ->whereNull($visibleQuery->qualifyColumn('broadcast_id'))
+                    ->orWhereHas('broadcast');
+            });
+        });
+    }
+
     /**** Relationship ****/
     public function broadcast() {
         return $this->belongsTo(AdminNotification::class, 'broadcast_id');

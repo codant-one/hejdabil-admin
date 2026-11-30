@@ -174,7 +174,9 @@ const showDeleteDialog = currencyData => {
 
 const removeCurrency = async () => {
   isConfirmDeleteDialogVisible.value = false
+  // A refused deletion rejects with the response body, which carries the reason
   let res = await currenciesStores.deleteCurrency(selectedCurrency.value.id)
+    .catch(error => ({ data: error }))
   selectedCurrency.value = {}
 
   advisor.value = {

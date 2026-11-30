@@ -209,6 +209,9 @@ class PlanController extends Controller
                     'message' => 'Planen hittades inte'
                 ], 404);
 
+            if ($blocked = $this->inUseResponse($plan, 'Planen kan inte tas bort.'))
+                return $blocked;
+
             $oldValues = $plan->only(['name', 'description', 'price_month', 'price_annual', 'state_id']);
 
             Plan::deletePlan($id);

@@ -26,7 +26,28 @@ class Vehicle extends Model
     use HasFactory, SoftDeletes;
 
     protected $guarded = [];
-    
+
+    // Files of the vehicle documents, collected before the database cascade removes their rows
+    private array $filesToPurge = [];
+
+    protected static function booted(): void
+    {
+        // The files are only removed when the record leaves the trash for good
+        static::forceDeleting(function (self $vehicle) {
+            $vehicle->filesToPurge = $vehicle->documents()
+                ->pluck('file')
+                ->push($vehicle->file)
+                ->filter()
+                ->all();
+        });
+
+        static::forceDeleted(function (self $vehicle) {
+            foreach ($vehicle->filesToPurge as $file) {
+                deleteFile($file);
+            }
+        });
+    }
+
     /**** Relationship ****/
     public function carbody(){
         return $this->belongsTo(CarBody::class, 'car_body_id', 'id');
@@ -715,11 +736,27 @@ class Vehicle extends Model
     public static function deleteVehicles($ids) {
         foreach ($ids as $id) {
             $vehicle = self::find($id);
-            $vehicle->delete();
 
-            if($vehicle->file)
-                deleteFile($vehicle->file);
+            // The agreements go away with the vehicle, without a trash entry of their own
+            Agreement::relatedToVehicle($vehicle)->get()->each->delete();
+            $vehicle->delete();
         }
+    }
+
+    // Called when restoring from the trash: bring back the agreements deleted with the vehicle
+    public static function restoreItem($id, $metadata) {
+        Agreement::onlyTrashed()
+            ->whereIn('id', $metadata->agreement_ids ?? [])
+            ->get()
+            ->each->restore();
+    }
+
+    // Called before removing from the trash for good: those agreements are removed too
+    public static function purgeItem($id, $metadata) {
+        Agreement::onlyTrashed()
+            ->whereIn('id', $metadata->agreement_ids ?? [])
+            ->get()
+            ->each->forceDelete();
     }
 
 }

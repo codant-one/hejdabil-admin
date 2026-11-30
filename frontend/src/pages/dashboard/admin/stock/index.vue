@@ -1821,7 +1821,7 @@ onBeforeUnmount(() => {
         Bilen du försöker ta bort har aktiva eller sparade avtal kopplade till sig. 
         Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort permanent.
       </VCardText>
-      <VCardText v-if="vehicleAgreements.length" class="dialog-text">
+      <VCardText v-if="vehicleAgreements.length" class="dialog-text mt-4">
         <div class="font-weight-medium mb-2">Avtal kopplade till fordonet:</div>
         <div style="max-height: 200px; overflow-y: auto;">
           <div

@@ -45,6 +45,7 @@ class CountryActivityTest extends TestCase
                 $table->string($field)->nullable();
             }
             $table->timestamps();
+            $table->softDeletes();
         });
         Schema::create('supplier_activities', function (Blueprint $table) {
             $table->id();

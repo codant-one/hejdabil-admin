@@ -167,7 +167,9 @@ const showDeleteBrandDialog = brandData => {
 
 const removeBrand = async () => {
   isConfirmDeleteDialogVisible.value = false
+  // A refused deletion rejects with the response body, which carries the reason
   let res = await brandsStores.deleteBrand(selectedBrand.value.id)
+    .catch(error => ({ data: error }))
   selectedBrand.value = {}
 
   advisor.value = {

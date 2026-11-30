@@ -31,7 +31,9 @@ use App\Models\{
     Supplier,
     Invoice,
     Client,
-    Notification
+    Notification,
+    Country,
+    Plan
 };
 
 use Spatie\Permission\Models\Permission;
@@ -79,5 +81,7 @@ class AppServiceProvider extends ServiceProvider
         Notification::observe(NotificationObserver::class);
         Permission::observe(CatalogObserver::class);
         Role::observe(CatalogObserver::class);
+        Country::observe(CatalogObserver::class);
+        Plan::observe(CatalogObserver::class);
     }
 }

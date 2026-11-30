@@ -61,6 +61,7 @@ class HelpVideoListingTest extends TestCase
             $table->string('name');
             $table->string('label');
             $table->unsignedBigInteger('state_id')->default(2);
+            $table->softDeletes();
         });
         Schema::create('help_videos', function (Blueprint $table) {
             $table->id();
@@ -73,6 +74,7 @@ class HelpVideoListingTest extends TestCase
             $table->string('provider');
             $table->string('thumbnail_url')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
 
         DB::table('states')->insert([
@@ -444,7 +446,11 @@ class HelpVideoListingTest extends TestCase
             $this->assertSame($original, $metadata['old_values']['thumbnail_url']);
             $this->assertSame($replacement, $metadata['new_values']['thumbnail_url']);
 
+            // The trash keeps the file so the video can be restored with it
             $this->deleteJson('/api/help-videos/'.$created['id'])->assertOk();
+            Storage::disk('public')->assertExists($replacement);
+
+            \App\Models\HelpVideo::onlyTrashed()->findOrFail($created['id'])->forceDelete();
             Storage::disk('public')->assertMissing($replacement);
         } finally {
             File::deleteDirectory(storage_path('framework/testing/disks/'.$disk));

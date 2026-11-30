@@ -148,6 +148,25 @@ class SupplierActivity extends Model
         return $activity;
     }
 
+    /**
+     * For records restored without using their own trash entry: closes their pending
+     * delete activities and returns the metadata of the latest one.
+     */
+    public static function markDeletionAsRestored(array $entityTypes, $entityId): ?object {
+        $deletions = self::whereIn('entity_type', $entityTypes)
+            ->where('entity_id', $entityId)
+            ->where('action_type', 'LIKE', 'delete%')
+            ->where('state_id', 2)
+            ->latest('id')
+            ->get();
+
+        foreach ($deletions as $deletion) {
+            $deletion->update(['state_id' => 1]);
+        }
+
+        return json_decode($deletions->first()?->metadata ?? 'null');
+    }
+
     public static function deleteActivity($id) {
         self::deleteActivities(array($id));
     }

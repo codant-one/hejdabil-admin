@@ -149,4 +149,11 @@ class Plan extends Model
             }
         });
     }
+
+    // Called when restoring from the trash: deleting changed the state, so bring the previous one back
+    public static function restoreItem($id, $metadata) {
+        $plan = self::find($id);
+        $plan->state_id = $metadata->old_values->state_id ?? 2;
+        $plan->save();
+    }
 }

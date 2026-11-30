@@ -37,6 +37,16 @@ class Agreement extends Model
 
     protected $guarded = [];
 
+    protected static function booted(): void
+    {
+        // The file is only removed when the record leaves the trash for good
+        static::forceDeleted(function (self $agreement) {
+            if ($agreement->file) {
+                deleteFile($agreement->file);
+            }
+        });
+    }
+
     /**** Relationship ****/
     public function agreement_type(){
         return $this->belongsTo(AgreementType::class, 'agreement_type_id', 'id');
@@ -245,6 +255,21 @@ class Agreement extends Model
         }
 
         return $query->paginate($limit);
+    }
+
+    // Every agreement of the vehicle, including those where it is the trade-in
+    public function scopeRelatedToVehicle($query, Vehicle $vehicle) {
+        $query->where(function ($q) use ($vehicle) {
+            $q->where('vehicle_interchange_id', $vehicle->id)
+              ->orWhereIn('vehicle_client_id', VehicleClient::query()
+                  ->toBase()->select('id')->where('vehicle_id', $vehicle->id))
+              ->orWhereIn('vehicle_payment_id', VehiclePayment::query()
+                  ->toBase()->select('id')->where('vehicle_id', $vehicle->id))
+              ->orWhereIn('id', array_filter([
+                  $vehicle->agreement_purchase_id,
+                  $vehicle->agreement_sale_id
+              ]));
+        });
     }
 
     /**** Public methods ****/
@@ -540,9 +565,6 @@ class Agreement extends Model
         foreach ($ids as $id) {
             $agreement = self::find($id);
             $agreement->delete();
-
-            if($agreement->file)
-                deleteFile($agreement->file);
         }
     }
 

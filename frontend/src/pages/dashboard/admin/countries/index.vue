@@ -176,7 +176,9 @@ const showDeleteDialog = countryData => {
 
 const removeCountry = async () => {
   isConfirmDeleteDialogVisible.value = false
+  // A refused deletion rejects with the response body, which carries the reason
   let res = await countriesStores.deleteCountry(selectedCountry.value.id)
+    .catch(error => ({ data: error }))
   selectedCountry.value = {}
 
   advisor.value = {
