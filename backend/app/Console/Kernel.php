@@ -52,6 +52,11 @@ class Kernel extends ConsoleKernel
                  ->daily()
                  ->at('00:00');
 
+        $schedule->command('trash:purge-expired --days=30')
+                 ->daily()
+                 ->at('00:00')
+                 ->withoutOverlapping();
+
     }
 
     /**

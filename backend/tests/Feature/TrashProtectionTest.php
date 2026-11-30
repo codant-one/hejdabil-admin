@@ -136,7 +136,7 @@ class TrashProtectionTest extends TestCase
 
         Schema::create('supplier_activities', function (Blueprint $table) {
             $table->id();
-            $table->unsignedBigInteger('user_id');
+            $table->unsignedBigInteger('user_id')->nullable();
             $table->unsignedBigInteger('supplier_id')->nullable();
             $table->unsignedBigInteger('state_id')->default(2);
             $table->unsignedBigInteger('entity_id');
@@ -581,6 +581,76 @@ class TrashProtectionTest extends TestCase
 
         $this->assertNotNull(Brand::onlyTrashed()->find($brand->id));
         $this->assertSame(2, (int) $activity->fresh()->state_id);
+    }
+
+    // Moves the record and its entry to the past
+    private function age(\Illuminate\Database\Eloquent\Model $record, int $days): void
+    {
+        $record->newQueryWithoutScopes()->whereKey($record->getKey())->update(['deleted_at' => now()->subDays($days)]);
+    }
+
+    // Scheduled commands run without a logged in user
+    private function logOut(): void
+    {
+        auth()->guard('api')->forgetUser();
+    }
+
+    public function test_the_scheduled_cleanup_only_removes_expired_records_without_a_user(): void
+    {
+        $this->createModuleTables();
+        $expired = $this->makeBrand();
+        $expired->delete();
+        $this->age($expired, 30);
+        $expiredActivity = $this->makeActivity($expired->id);
+        $expiredActivity->update(['supplier_id' => 5]);
+
+        $recent = $this->makeBrand();
+        $recent->delete();
+        $this->age($recent, 29);
+        $recentActivity = $this->makeActivity($recent->id);
+        // An old entry doesn't make a recently deleted record expire
+        $recentActivity->forceFill(['created_at' => now()->subDays(90)])->save();
+
+        $userId = DB::table('users')->insertGetId(['deleted_at' => now()->subDays(60)]);
+        $userActivity = $this->makeActivity($userId, 'delete_user', 'users_admin');
+        // Empty metadata is stored as a list instead of an object
+        $expiredActivity->update(['metadata' => '[]']);
+        $this->logOut();
+
+        $this->artisan('trash:purge-expired')->assertSuccessful();
+
+        $this->assertNull(Brand::withTrashed()->find($expired->id));
+        $this->assertNotNull(Brand::onlyTrashed()->find($recent->id));
+        $this->assertSame(1, DB::table('users')->where('id', $userId)->count());
+        $this->assertSame(5, (int) $expiredActivity->fresh()->state_id);
+        $this->assertSame(5, (int) $userActivity->fresh()->state_id);
+        $this->assertSame(2, (int) $recentActivity->fresh()->state_id);
+
+        // Only the real deletion is recorded, without a user and visible to its owner
+        $removal = SupplierActivity::where('action_type', 'delete_trash')->sole();
+        $this->assertNull($removal->user_id);
+        $this->assertSame(5, (int) $removal->supplier_id);
+        $this->assertSame($expiredActivity->id, (int) $removal->entity_id);
+    }
+
+    public function test_the_cleanup_preview_and_invalid_options_change_nothing(): void
+    {
+        $this->createModuleTables();
+        $brand = $this->makeBrand();
+        $brand->delete();
+        $this->age($brand, 40);
+        $activity = $this->makeActivity($brand->id);
+        $this->logOut();
+
+        $this->artisan('trash:purge-expired --dry-run')->assertSuccessful();
+
+        foreach (['0', '-5', 'abc'] as $days) {
+            $this->artisan("trash:purge-expired --days={$days}")->assertFailed();
+        }
+
+        $this->assertNotNull(Brand::onlyTrashed()->find($brand->id));
+        $this->assertSame(2, (int) $activity->fresh()->state_id);
+        $this->assertSame(1, SupplierActivity::count());
     }
 
     public function test_soft_delete_keeps_the_file_and_purging_removes_it(): void

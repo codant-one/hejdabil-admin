@@ -12,6 +12,10 @@ import MobileBottomBar from '@/layouts/components/MobileBottomBar.vue'
 import navItems from '@/navigation/vertical'
 import PresetAvatarImage from "@/components/common/PresetAvatarImage.vue";
 import ExportDateMenu from '@/components/common/ExportDateMenu.vue'
+import refreshAvatar from "@/assets/images/avatars/refresh-2.svg";
+
+// Activities without a user were created by a scheduled command
+const SYSTEM_USER_NAME = 'Automatisk rensning'
 
 const activitiesStore = useActivitiesStore()
 const emitter = inject('emitter')
@@ -1011,6 +1015,9 @@ function getActivitySecondaryDescription(activity) {
 }
 
 function getActivityUserName(activity) {
+  if (!activity?.user)
+    return SYSTEM_USER_NAME
+
   return [activity?.user?.name, activity?.user?.last_name].filter(Boolean).join(' ') || 'Okänd användare'
 }
 
@@ -1283,7 +1290,7 @@ onBeforeUnmount(() => {
                 </td>
 
                 <td style="width: 1%; white-space: nowrap">
-                    <div class="d-flex align-center gap-x-1">
+                    <div class="d-flex align-center gap-x-1" v-if="activity.user">
                         <VAvatar
                             variant="outlined"
                             size="38"
@@ -1315,6 +1322,24 @@ onBeforeUnmount(() => {
                                     </VTooltip>
                                     <span class="text-sm text-disabled"v-else>{{ activity.user.email }}</span>
                             </span>
+                        </div>
+                    </div>
+                    <div class="d-flex align-center gap-x-1" v-else>
+                        <VAvatar
+                            variant="outlined"
+                            size="38"
+                            class="supplier-company-logo-avatar"
+                        >
+                            <VImg
+                                style="border-radius: 50%; width: 24px; height: 24px; flex: 0 0 24px;"
+                                :src="refreshAvatar"
+                            />
+                        </VAvatar>
+                        <div class="d-flex flex-column">
+                            <span class="font-weight-medium text-aqua">
+                                {{ SYSTEM_USER_NAME }}
+                            </span>
+                            <span class="text-sm text-disabled">Systemgenererad</span>
                         </div>
                     </div>
                 </td> 
@@ -1521,9 +1546,15 @@ onBeforeUnmount(() => {
               <VAvatar
                 variant="outlined"
                 size="38"
+                class="supplier-company-logo-avatar"
               >
                 <VImg
-                    v-if="activity.user.avatar"
+                    v-if="!activity.user"
+                    style="border-radius: 50%; width: 24px; height: 24px; flex: 0 0 24px;"
+                    :src="refreshAvatar"
+                />
+                <VImg
+                    v-else-if="activity.user.avatar"
                     style="border-radius: 50%"
                     :src="themeConfig.settings.urlStorage + activity.user.avatar"
                 />
@@ -1539,7 +1570,7 @@ onBeforeUnmount(() => {
               </span>
               <div class="gap-2 title-organization">
                 <span>
-                 {{ activity.user.name }} {{ activity.user.last_name ?? "" }} - {{ activity.createdAtLabel }}
+                 {{ activity.userName }} - {{ activity.createdAtLabel }}
                 </span>
               </div>
             </div>
@@ -1742,9 +1773,14 @@ onBeforeUnmount(() => {
               >
                 <div class="activity-card-top">
                   <div class="activity-card-main">
-                    <VAvatar variant="outlined" size="32">
+                    <VAvatar variant="outlined" size="32" class="supplier-company-logo-avatar">
                       <VImg
-                        v-if="activity.user?.avatar"
+                        v-if="!activity.user"
+                        style="border-radius: 50%; width: 20px; height: 20px; flex: 0 0 20px;"
+                        :src="refreshAvatar"
+                      />
+                      <VImg
+                        v-else-if="activity.user.avatar"
                         style="border-radius: 50%"
                         :src="themeConfig.settings.urlStorage + activity.user.avatar"
                       />
@@ -2116,6 +2152,11 @@ onBeforeUnmount(() => {
 </template>
 
 <style lang="scss">
+
+  .supplier-company-logo-avatar {
+    background-color: #E7E7E7 !important;
+    border: 1px solid #E7E7E7 !important;
+  }
 
   .title-panel{
     font-weight: 600;
