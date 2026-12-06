@@ -1537,7 +1537,7 @@ onBeforeUnmount(() => {
       </div>
 
       <VExpansionPanels
-        class="expansion-panels pt-4"
+        class="expansion-panels pt-4 activity-expansion"
         v-if="displayActivities.length && $vuetify.display.smAndDown && mode === 'Lista'"
       >
         <VExpansionPanel v-for="activity in displayActivities" :key="activity.id" class="px-3">
@@ -2168,6 +2168,12 @@ onBeforeUnmount(() => {
     line-height: 16px;
     letter-spacing: 0;
     color: #454545;
+  }
+  
+  .activity-expansion .v-expansion-panel-title__icon, 
+  .activity-expansion .v-expansion-panel-title__icon svg {
+    width: 18px;
+    height: 18px;
   }
 
   .activity-expansion-pill {
