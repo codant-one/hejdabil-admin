@@ -502,6 +502,11 @@ const seeAgreement = agreementData => {
   router.push({ name : 'dashboard-admin-agreements', query: { file_id: agreementData.id } })
 }
 
+const payoutDetailRoute = payoutId => ({
+  name: 'dashboard-admin-payouts',
+  query: { payout_id: payoutId },
+})
+
 const seeClient = clientData => {
   router.push({ name : 'dashboard-admin-clients-id', params: { id: clientData.id } })
 }
@@ -1336,6 +1341,15 @@ onBeforeUnmount(() => {
                     </template>
                     <VListItemTitle>Visa</VListItemTitle>
                   </VListItem>
+                  <VListItem
+                    v-if="vehicle.payout_id && $can('view', 'payouts')"
+                    :to="payoutDetailRoute(vehicle.payout_id)"
+                  >
+                    <template #prepend>
+                      <VIcon icon="custom-swish" size="24" class="mr-2" />
+                    </template>
+                    <VListItemTitle>Visa Swish</VListItemTitle>
+                  </VListItem>
                   <VListItem 
                     v-if="$can('edit', 'stock')" 
                     @click="sellVehicle(vehicle)"
@@ -1953,6 +1967,16 @@ onBeforeUnmount(() => {
   >
     <VCard>
       <VList>
+        <VListItem
+          v-if="selectedVehicleForAction.payout_id && $can('view', 'payouts')"
+          :to="payoutDetailRoute(selectedVehicleForAction.payout_id)"
+          @click="isMobileActionDialogVisible = false"
+        >
+          <template #prepend>
+            <VIcon icon="custom-swish" size="24" />
+          </template>
+          <VListItemTitle>Visa Swish</VListItemTitle>
+        </VListItem>
         <VListItem
           v-if="$can('edit', 'stock')"
           @click="sellVehicle(selectedVehicleForAction); isMobileActionDialogVisible = false;"

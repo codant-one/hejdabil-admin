@@ -8,7 +8,8 @@ export const usePayoutsStores = defineStore('payouts', {
         loading: false,
         last_page: 1,
         payoutsTotalCount: 6,
-        state_id: null
+        state_id: null,
+        purchaseAgreementPrefill: null
     }),
     getters:{
         getPayouts(){

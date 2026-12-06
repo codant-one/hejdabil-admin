@@ -144,6 +144,11 @@ watch(
 
 const isColVisible = (id) => visibleColumns.value.includes(id)
 
+const payoutDetailRoute = payoutId => ({
+  name: 'dashboard-admin-payouts',
+  query: { payout_id: payoutId },
+})
+
 const selectAllColumns = () => {
   visibleColumns.value = availableColumnOptions.value.map(o => o.id)
 }
@@ -2006,6 +2011,15 @@ onBeforeUnmount(() => {
                     </template>
                     <VListItemTitle>Spårare</VListItemTitle>
                   </VListItem>
+                  <VListItem
+                    v-if="agreement.payout_id && $can('view', 'payouts')"
+                    :to="payoutDetailRoute(agreement.payout_id)"
+                  >
+                    <template #prepend>
+                      <VIcon icon="custom-swish" size="24" class="mr-2" />
+                    </template>
+                    <VListItemTitle>Visa Swish</VListItemTitle>
+                  </VListItem>
                   <VListItem 
                     v-if="$can('edit','agreements') && (agreement.token?.signature_status === 'created' || agreement.token?.signature_status === 'cancelled')"
                     @click="openStaticSignatureDialog(agreement)">
@@ -2863,6 +2877,16 @@ onBeforeUnmount(() => {
     >
       <VCard>
         <VList>
+          <VListItem
+            v-if="selectedAgreementForAction.payout_id && $can('view', 'payouts')"
+            :to="payoutDetailRoute(selectedAgreementForAction.payout_id)"
+            @click="isMobileActionDialogVisible = false"
+          >
+            <template #prepend>
+              <VIcon icon="custom-swish" size="24" class="mr-2" />
+            </template>
+            <VListItemTitle>Visa Swish</VListItemTitle>
+          </VListItem>
           <VListItem 
             v-if="$can('edit','agreements') && (selectedAgreementForAction.token?.signature_status === 'created' || selectedAgreementForAction.token?.signature_status === 'cancelled')" 
             @click="openStaticSignatureDialog(selectedAgreementForAction); isMobileActionDialogVisible = false;">

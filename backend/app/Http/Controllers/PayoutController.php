@@ -42,27 +42,31 @@ class PayoutController extends Controller
 
             $limit = $request->has('limit') ? $request->limit : 10;
         
-                        $query = Payout::with([
-                                                        'state:id,name', 
-                                                        'supplier' => function ($q) {
-                                                                $q->select('id', 'user_id', 'boss_id', 'deleted_at')
-                                                                    ->withTrashed()
-                                                                    ->with(['user' => fn($u) => $u->select('id', 'name', 'last_name', 'email', 'avatar', 'deleted_at')->withTrashed()]);
-                                                        },
-                                                        'user' => fn($u) => $u->select('id', 'name', 'last_name', 'email', 'avatar', 'deleted_at')->withTrashed(),
-                                                        'user.userDetail:user_id,avatar_id,logo'
-                                                     ])
-                           ->applyFilters(
-                                $request->only([
-                                    'search',
-                                    'orderByField',
-                                    'orderBy',
-                                    'supplier_id',
-                                    'state_id',
-                                    'date_from',
-                                    'date_to'
-                                ])
-                            );
+            $query = Payout::with([
+                    'state:id,name', 
+                    'purchaseAgreement:id,payout_id,agreement_id',
+                    'supplier' => function ($q) {
+                            $q->select('id', 'user_id', 'boss_id', 'deleted_at')
+                                ->withTrashed()
+                                ->with(['user' => fn($u) => $u->select('id', 'name', 'last_name', 'email', 'avatar', 'deleted_at')->withTrashed()]);
+                    },
+                    'user' => fn($u) => $u->select('id', 'name', 'last_name', 'email', 'avatar', 'deleted_at')->withTrashed(),
+                    'user.userDetail:user_id,avatar_id,logo'
+                ])
+                ->withExists([
+                    'purchaseAgreement as has_purchase_agreement' => fn($query) => $query->withTrashed()
+                ])
+                ->applyFilters(
+                    $request->only([
+                        'search',
+                        'orderByField',
+                        'orderBy',
+                        'supplier_id',
+                        'state_id',
+                        'date_from',
+                        'date_to'
+                    ])
+                );
 
             if ($limit == -1) {
                 $allPayouts = $query->get();
