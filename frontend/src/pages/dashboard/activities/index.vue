@@ -15,7 +15,7 @@ import ExportDateMenu from '@/components/common/ExportDateMenu.vue'
 import refreshAvatar from "@/assets/images/avatars/refresh-2.svg";
 
 // Activities without a user were created by a scheduled command
-const SYSTEM_USER_NAME = 'Automatisk rensning'
+const SYSTEM_USER_NAME = 'Automatisk radering'
 
 const activitiesStore = useActivitiesStore()
 const emitter = inject('emitter')
@@ -978,6 +978,10 @@ function resolveActivityActionKey(actionType) {
 
 function getActivityEventLabel(activity) {
   const actionKey = resolveActivityActionKey(activity?.action_type)
+
+  if (activity?.entity_type === 'trash' && actionKey === 'delete')
+    return 'Papperskorg (Permanent borttaget)'
+
   const actionLabel = actionKey
     ? activityActionLabels[actionKey]
     : activity?.description || 'aktivitet'
@@ -1542,7 +1546,7 @@ onBeforeUnmount(() => {
             expand-icon="custom-chevron-down"
             class="p-0"
           >
-            <span class="order-id">
+            <span class="order-id" style="width: 38px !important;">
               <VAvatar
                 variant="outlined"
                 size="38"
@@ -1565,7 +1569,7 @@ onBeforeUnmount(() => {
               </VAvatar>
             </span>
             <div class="order-title-box px-1">
-              <span class="title-panel">
+              <span class="title-panel-activities">
                 {{ activity.eventLabel }}
               </span>
               <div class="gap-2 title-organization">
@@ -2158,9 +2162,9 @@ onBeforeUnmount(() => {
     border: 1px solid #E7E7E7 !important;
   }
 
-  .title-panel{
+  .title-panel-activities {
     font-weight: 600;
-    font-size: 14px;
+    font-size: 13px;
     line-height: 16px;
     letter-spacing: 0;
     color: #454545;
@@ -3016,7 +3020,7 @@ onBeforeUnmount(() => {
       }
 
       .activity-card-title {
-        font-size: 14px;
+        font-size: 13px;
       }
       .activity-card-subtitle {
         font-size: 12px;
