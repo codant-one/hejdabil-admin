@@ -1568,12 +1568,12 @@ onBeforeUnmount(() => {
                 />
               </VAvatar>
             </span>
-            <div class="order-title-box px-1">
+            <div class="order-title-box ps-1 pe-0">
               <span class="title-panel-activities">
                 {{ activity.eventLabel }}
               </span>
               <div class="gap-2 title-organization">
-                <span>
+                <span style="font-size: 13px;">
                  {{ activity.userName }} - {{ activity.createdAtLabel }}
                 </span>
               </div>
