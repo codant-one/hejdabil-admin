@@ -4,10 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class CarModel extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $table = 'models';
 
@@ -96,5 +97,18 @@ class CarModel extends Model
             $model = self::find($id);
             $model->delete();
         }
+    }
+
+    // Called when restoring from the trash: a model can't stay under a trashed brand
+    public static function restoreItem($id, $metadata) {
+        $brand = Brand::onlyTrashed()->find(self::find($id)?->brand_id);
+
+        if (!$brand) {
+            return;
+        }
+
+        // The brand comes back complete, otherwise the models hidden with it would be unreachable
+        $brand->restore();
+        Brand::restoreItem($brand->id, SupplierActivity::markDeletionAsRestored(['brands'], $brand->id));
     }
 }

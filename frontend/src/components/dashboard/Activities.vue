@@ -176,7 +176,7 @@
                 <span class="activity-time">{{ formatTime(activity.created_at) }}</span>
               </span>
               <span class="activity-text">{{ activity.description }}</span>
-              <span class="activity-user d-flex align-center gap-1">
+              <span v-if="activity.user" class="activity-user d-flex align-center gap-1">
                 <VAvatar
                   variant="outlined"
                   size="16"

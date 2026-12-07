@@ -2364,6 +2364,7 @@ onBeforeRouteLeave((to, from, next) => {
                                 >
                                     <div :style="windowWidth < 1024 ? 'width: 100%;' : 'width: calc(50% - 12px);'">
                                         <AppAutocomplete
+                                            :menu-props="{ maxHeight: '300px' }"
                                             v-model="client_id"
                                             label="Kunder"
                                             :items="clients"

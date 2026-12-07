@@ -1,16 +1,17 @@
 <script setup>
 
-import { ref, toRaw } from "vue";
+import { ref } from "vue";
 import { useDisplay } from "vuetify";
 import { themeConfig } from '@themeConfig'
 import { useBrandsStores } from '@/stores/useBrands'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
-import html2pdf from 'html2pdf.js';
 import { excelParser } from '@/plugins/csv/excelParser'
 import { openExternalLink } from '@/composables/useExternalLink'
 import AddNewBrandDrawer from './AddNewBrandDrawer.vue' 
 import AddNewBrandMobile from './AddNewBrandMobile.vue' 
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
+import InUseDialog from "@/components/dialogs/InUseDialog.vue";
+import html2pdf from 'html2pdf.js';
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
 
 const { width: windowWidth } = useWindowSize();
@@ -28,6 +29,8 @@ const isRequestOngoing = ref(true)
 const isAddNewBrandDrawerVisible = ref(false)
 const isDialogOpen = ref(false)
 const isConfirmDeleteDialogVisible = ref(false)
+const isInUseDialogVisible = ref(false)
+const inUseBy = ref('')
 const isBrandFormEdited = ref(false);
 const isConfirmLeaveVisible = ref(false);
 const leaveContext = ref(null); // 'mobile' | 'route' | null
@@ -167,8 +170,17 @@ const showDeleteBrandDialog = brandData => {
 
 const removeBrand = async () => {
   isConfirmDeleteDialogVisible.value = false
+  // A refused deletion rejects with the response body, which carries the reason
   let res = await brandsStores.deleteBrand(selectedBrand.value.id)
+    .catch(error => ({ data: error }))
   selectedBrand.value = {}
+
+  if (res.data.feedback === 'has_dependencies') {
+    inUseBy.value = res.data.data.used_by
+    isInUseDialogVisible.value = true
+
+    return true
+  }
 
   advisor.value = {
     type: res.data.success ? 'success' : 'error',
@@ -518,7 +530,7 @@ onBeforeUnmount(() => {
           ]"
         >
           <div class="align-center font-blauer">
-            <h2>Märke</h2>
+            <h2>Märke <span v-if="hasLoaded">({{ totalBrands }})</span></h2>
           </div>
 
           <VSpacer :class="windowWidth < 1024 ? 'd-none' : 'd-flex'"/>
@@ -688,12 +700,12 @@ onBeforeUnmount(() => {
         >
           <VIcon
             :size="$vuetify.display.mdAndDown ? 80 : 120"
-            icon="custom-f-user"
+            icon="custom-f-car-2"
           />
           <div class="empty-state-content">
-            <div class="empty-state-title">Du har inga varumärken än</div>
+            <div class="empty-state-title">Inga fordonsmärken har lagts till ännu</div>
             <div class="empty-state-text">
-              Lägg till dina varumärken här.
+              Lägg till dina fordonsmärken för att enkelt kunna organisera och hantera ditt fordonslager.
             </div>
           </div>
           <VBtn
@@ -708,7 +720,7 @@ onBeforeUnmount(() => {
           <VBtn
             class="btn-ghost"
             v-if="$vuetify.display.mdAndDown && $can('create', 'brands')"
-            @click="isAddNewBrandDrawerVisible = true"
+            @click="isDialogOpen = true"
           >
             Lägg till märke
             <VIcon icon="custom-arrow-right" size="24" />
@@ -833,6 +845,13 @@ onBeforeUnmount(() => {
       </VCard>
     </VDialog>
 
+    <!-- 👉 Record in use -->
+    <InUseDialog
+      v-model:is-dialog-visible="isInUseDialogVisible"
+      title="Märket kan inte tas bort"
+      :used-by="inUseBy"
+    />
+
     <!-- 👉 Confirm Delete -->
     <VDialog
       v-model="isConfirmDeleteDialogVisible"
@@ -857,8 +876,8 @@ onBeforeUnmount(() => {
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att permanent radera <strong>{{ selectedBrand.name }}</strong>.
-        Denna åtgärd kan inte ångras.
+          Du är på väg att flytta <strong>{{ selectedBrand.name }}</strong> till papperskorgen. 
+          Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">

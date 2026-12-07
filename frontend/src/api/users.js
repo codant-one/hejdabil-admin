@@ -22,6 +22,10 @@ class Users {
         return axios.get(`/users/activate/${id}`)
     }
 
+    getInactiveUserByEmail(data) {
+        return axios.post('users/inactive-user', data)
+    }
+
     getUsersOnline(params) {
         return axios.get('users/user/online', {params})
     }

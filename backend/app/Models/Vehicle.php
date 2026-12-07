@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
@@ -22,10 +23,31 @@ use PDF;
 
 class Vehicle extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $guarded = [];
-    
+
+    // Files of the vehicle documents, collected before the database cascade removes their rows
+    private array $filesToPurge = [];
+
+    protected static function booted(): void
+    {
+        // The files are only removed when the record leaves the trash for good
+        static::forceDeleting(function (self $vehicle) {
+            $vehicle->filesToPurge = $vehicle->documents()
+                ->pluck('file')
+                ->push($vehicle->file)
+                ->filter()
+                ->all();
+        });
+
+        static::forceDeleted(function (self $vehicle) {
+            foreach ($vehicle->filesToPurge as $file) {
+                deleteFile($file);
+            }
+        });
+    }
+
     /**** Relationship ****/
     public function carbody(){
         return $this->belongsTo(CarBody::class, 'car_body_id', 'id');
@@ -67,8 +89,35 @@ class Vehicle extends Model
         return $this->belongsTo(Supplier::class, 'supplier_id', 'id');
     }
 
+    public function payout()
+    {
+        return $this->belongsTo(Payout::class, 'payout_id', 'id');
+    }
+
     public function state(){
         return $this->belongsTo(State::class, 'state_id', 'id');
+    }
+
+    public function agreement_purchase(){
+        return $this->belongsTo(Agreement::class, 'agreement_purchase_id', 'id');
+    }
+
+    public function agreement_sale(){
+        return $this->belongsTo(Agreement::class, 'agreement_sale_id', 'id');
+    }
+
+    // Every sales (1) and purchase (2) agreement of the vehicle, through vehicle_clients.
+    // A vehicle can have several of them, while the agreement_*_id columns only keep one.
+    public function agreements_sale(){
+        return $this->hasManyThrough(Agreement::class, VehicleClient::class, 'vehicle_id', 'vehicle_client_id', 'id', 'id')
+                    ->where('agreements.agreement_type_id', 1)
+                    ->orderBy('agreements.id');
+    }
+
+    public function agreements_purchase(){
+        return $this->hasManyThrough(Agreement::class, VehicleClient::class, 'vehicle_id', 'vehicle_client_id', 'id', 'id')
+                    ->where('agreements.agreement_type_id', 2)
+                    ->orderBy('agreements.id');
     }
 
     public function tasks(){
@@ -406,6 +455,15 @@ class Vehicle extends Model
         return $vehicle;
     }
 
+    // Keeps the stored value when the form doesn't send the field, instead of erasing it
+    private static function inputOrCurrent($request, $vehicle, $field) {
+        if (!$request->has($field)) {
+            return $vehicle->{$field};
+        }
+
+        return $request->{$field} === 'null' ? null : $request->{$field};
+    }
+
     public static function updateVehicle($request, $vehicle) {
 
         // Si brand_id es 0
@@ -432,7 +490,7 @@ class Vehicle extends Model
             'model_id' => $model_id,
             'car_body_id' => $request->car_body_id === 'null' ? null : $request->car_body_id,
             'gearbox_id' => $request->gearbox_id === 'null' ? null : $request->gearbox_id,
-            'iva_purchase_id' => $request->iva_purchase_id === 'null' ? null : $request->iva_purchase_id,
+            'iva_purchase_id' => self::inputOrCurrent($request, $vehicle, 'iva_purchase_id'),
             'currency_purchase_id' => $request->currency_id === 'null' ? null : $request->currency_id,
             'currency_sale_id' => $request->currency_id === 'null' ? null : $request->currency_id,
             'fuel_id' => $request->fuel_id === 'null' ? null : $request->fuel_id,
@@ -463,8 +521,8 @@ class Vehicle extends Model
             'sale_comments' => $request->sale_comments === 'null' ? null : $request->sale_comments,
             'iva_sale_amount' => $request->iva_sale_amount === 'null' ? null : $request->iva_sale_amount,
             'iva_sale_exclusive' => $request->iva_sale_exclusive === 'null' ? null : $request->iva_sale_exclusive,
-            'iva_purchase_amount' => $request->iva_purchase_amount === 'null' ? null : $request->iva_purchase_amount,
-            'iva_purchase_exclusive' => $request->iva_purchase_exclusive === 'null' ? null : $request->iva_purchase_exclusive,
+            'iva_purchase_amount' => self::inputOrCurrent($request, $vehicle, 'iva_purchase_amount'),
+            'iva_purchase_exclusive' => self::inputOrCurrent($request, $vehicle, 'iva_purchase_exclusive'),
             'total_sale' => $request->total_sale === 'null' ? null : $request->total_sale,
             'discount' => $request->discount === 'null' ? null : $request->discount,
             'registration_fee' => $request->registration_fee === 'null' ? null : $request->registration_fee
@@ -539,7 +597,7 @@ class Vehicle extends Model
     public static function sendVehicle($request, $vehicle) {
 
         $vehicle->update([
-            'state_id' => 12,           
+            'state_id' => 12,
             'chassis' => $request->chassis === 'null' ? null : $request->chassis,
             'purchase_price' => $request->purchase_price === 'null' ? null : $request->purchase_price,
             'sale_price' => $request->sale_price === 'null' ? null : $request->sale_price,
@@ -548,8 +606,8 @@ class Vehicle extends Model
             'sale_comments' => $request->sale_comments === 'null' ? null : $request->sale_comments,
             'iva_sale_amount' => $request->iva_sale_amount === 'null' ? null : $request->iva_sale_amount,
             'iva_sale_exclusive' => $request->iva_sale_exclusive === 'null' ? null : $request->iva_sale_exclusive,
-            'iva_purchase_amount' => $request->iva_purchase_amount === 'null' ? null : $request->iva_purchase_amount,
-            'iva_purchase_exclusive' => $request->iva_purchase_exclusive === 'null' ? null : $request->iva_purchase_exclusive,
+            'iva_purchase_amount' => self::inputOrCurrent($request, $vehicle, 'iva_purchase_amount'),
+            'iva_purchase_exclusive' => self::inputOrCurrent($request, $vehicle, 'iva_purchase_exclusive'),
             'total_sale' => $request->total_sale === 'null' ? null : $request->total_sale,
             'discount' => $request->discount === 'null' ? null : $request->discount,
             'registration_fee' => $request->registration_fee === 'null' ? null : $request->registration_fee
@@ -656,7 +714,7 @@ class Vehicle extends Model
     public static function cancelVehicle($vehicle) {
 
         $vehicle->update([
-            'state_id' => 10,           
+            'state_id' => 10,
             'sale_price' => null,
             'sale_date' => null,
             'iva_sale_id' => null,
@@ -683,11 +741,27 @@ class Vehicle extends Model
     public static function deleteVehicles($ids) {
         foreach ($ids as $id) {
             $vehicle = self::find($id);
-            $vehicle->delete();
 
-            if($vehicle->file)
-                deleteFile($vehicle->file);
+            // The agreements go away with the vehicle, without a trash entry of their own
+            Agreement::relatedToVehicle($vehicle)->get()->each->delete();
+            $vehicle->delete();
         }
+    }
+
+    // Called when restoring from the trash: bring back the agreements deleted with the vehicle
+    public static function restoreItem($id, $metadata) {
+        Agreement::onlyTrashed()
+            ->whereIn('id', $metadata->agreement_ids ?? [])
+            ->get()
+            ->each->restore();
+    }
+
+    // Called before removing from the trash for good: those agreements are removed too
+    public static function purgeItem($id, $metadata) {
+        Agreement::onlyTrashed()
+            ->whereIn('id', $metadata->agreement_ids ?? [])
+            ->get()
+            ->each->forceDelete();
     }
 
 }

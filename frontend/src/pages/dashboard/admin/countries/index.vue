@@ -10,6 +10,7 @@ import { excelParser } from '@/plugins/csv/excelParser'
 import AddNewCountryDrawer from './AddNewCountryDrawer.vue' 
 import AddNewCountryMobile from './AddNewCountryMobile.vue' 
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
+import InUseDialog from "@/components/dialogs/InUseDialog.vue";
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
 
 const { width: windowWidth } = useWindowSize();
@@ -26,6 +27,8 @@ const totalCountries = ref(0)
 const isRequestOngoing = ref(true)
 const isAddNewCountryDrawerVisible = ref(false)
 const isConfirmDeleteDialogVisible = ref(false)
+const isInUseDialogVisible = ref(false)
+const inUseBy = ref('')
 const isConfirmActiveDialogVisible = ref(false)
 const isDialogOpen = ref(false)
 const isCountryFormEdited = ref(false);
@@ -176,8 +179,17 @@ const showDeleteDialog = countryData => {
 
 const removeCountry = async () => {
   isConfirmDeleteDialogVisible.value = false
+  // A refused deletion rejects with the response body, which carries the reason
   let res = await countriesStores.deleteCountry(selectedCountry.value.id)
+    .catch(error => ({ data: error }))
   selectedCountry.value = {}
+
+  if (res.data.feedback === 'has_dependencies') {
+    inUseBy.value = res.data.data.used_by
+    isInUseDialogVisible.value = true
+
+    return true
+  }
 
   advisor.value = {
     type: res.data.success ? 'success' : 'error',
@@ -608,7 +620,7 @@ onBeforeUnmount(() => {
         ]"
       >
         <div class="align-center font-blauer">
-          <h2>Land</h2>
+          <h2>Land <span v-if="hasLoaded">({{ totalCountries }})</span></h2>
         </div>
 
         <VSpacer :class="windowWidth < 1024 ? 'd-none' : 'd-flex'"/>
@@ -1007,6 +1019,13 @@ onBeforeUnmount(() => {
         </VCardText>
       </VCard>
     </VDialog>
+
+    <!-- 👉 Record in use -->
+    <InUseDialog
+      v-model:is-dialog-visible="isInUseDialogVisible"
+      title="Landet kan inte tas bort"
+      :used-by="inUseBy"
+    />
 
     <!-- 👉 Confirm Delete -->
     <VDialog

@@ -2,16 +2,18 @@
 
 import { useDisplay } from "vuetify";
 import { onBeforeRouteLeave } from 'vue-router';
-import { normalizeNumericTextInput, numericRangeValidator, numericTextFieldProps } from '@/@core/utils/numericTextField'
+import { decimalRangeValidator, decimalTextFieldProps, handleDecimalTextFieldKeydown, normalizeDecimalTextInput, normalizeNumericTextInput, numericRangeValidator, numericTextFieldProps } from '@/@core/utils/numericTextField'
 import { PHONE_INPUT_DEFAULTS, formatPhonePayload, getPhoneInputConfig, normalizePhoneInput, resolvePhoneCountry } from '@/@core/utils/phone'
 import { requiredValidator, yearValidator, emailValidator, phoneValidator, minLengthDigitsValidator } from '@/@core/utils/validators'
 import { useAgreementsStores } from '@/stores/useAgreements'
 import { useCarInfoStores } from '@/stores/useCarInfo'
+import { useVehiclesStores } from '@/stores/useVehicles'
 import { useAuthStores } from '@/stores/useAuth'
 import { useAppAbility } from '@/plugins/casl/useAppAbility'
 import { useConfigsStores } from '@/stores/useConfigs'
 import { useCompanyInfoStores } from '@/stores/useCompanyInfo'
 import { usePersonInfoStores } from '@/stores/usePersonInfo'
+import { usePayoutsStores } from '@/stores/usePayouts'
 import { formatNumber, formatDateSwedish } from '@/@core/utils/formatters'
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
 import MobileScrollTabs from "@/components/common/MobileScrollTabs.vue";
@@ -32,6 +34,7 @@ const advisor = ref({
 const agreementsStores = useAgreementsStores()
 const authStores = useAuthStores()
 const carInfoStores = useCarInfoStores()
+const vehiclesStores = useVehiclesStores()
 const configsStores = useConfigsStores()
 const companyInfoStores = useCompanyInfoStores()
 const personInfoStores = usePersonInfoStores()
@@ -102,6 +105,15 @@ const last_service_date = ref(null)
 const dist_belt = ref(3)
 const last_dist_belt = ref(null)
 const last_dist_belt_date = ref(null)
+
+const sale_price = ref(null)
+const sale_date = ref(null)
+const iva_sale_id = ref(null)
+const sale_comments = ref(null)
+const iva_sale_amount = ref(null)
+const iva_sale_exclusive = ref(null)
+const total_sale = ref(null)
+const discount = ref(null)
 
 //const tab 2
 const clients = ref([])
@@ -201,6 +213,44 @@ watch(() => registration_fee.value, (val) => {
 })
 
 
+const route = useRoute()
+const isFromPayout = route.query.from === 'payout'
+const payoutsStores = usePayoutsStores()
+const payoutPrefill = isFromPayout ? payoutsStores.purchaseAgreementPrefill : null
+const isPrefillingPayout = ref(Boolean(payoutPrefill))
+
+if (isFromPayout)
+    payoutsStores.purchaseAgreementPrefill = null
+
+// Selects the vehicle sent by the stock and sold pages, filling the form like a manual selection
+const preselectVehicleFromRoute = () => {
+    const requestedId = Number(route.query.vehicle_id)
+
+    if (!requestedId) return
+
+    // Matched by id because reg_num is only unique per supplier
+    if (vehicles.value.some(item => item.id === requestedId)) {
+        vehicle_id.value = requestedId
+        selectVehicle(requestedId)
+
+        return
+    }
+
+    advisor.value = {
+        type: 'warning',
+        message: `Fordonet ${route.query.reg_num ?? ''} kunde inte väljas i listan`,
+        show: true
+    }
+
+    setTimeout(() => {
+        advisor.value = {
+            type: '',
+            message: '',
+            show: false
+        }
+    }, 3000)
+}
+
 watchEffect(fetchData)
 
 async function fetchData() {
@@ -261,6 +311,25 @@ async function fetchData() {
     advances.value = agreementsStores.advances
 
     purchase_date.value = formatDate(new Date())
+
+    if (isFromPayout) {
+        try {
+            if (payoutPrefill) {
+                await prefillFromPayout(payoutPrefill)
+            } else {
+                advisor.value = {
+                    type: 'warning',
+                    message: 'Betalningsuppgifterna kunde inte hämtas. Öppna inköpsavtalet från betalningen igen.',
+                    show: true
+                }
+            }
+        } finally {
+            isPrefillingPayout.value = false
+            isRequestOngoing.value = false
+        }
+    } else {
+        preselectVehicleFromRoute()
+    }
 
     isRequestOngoing.value = false
 
@@ -323,10 +392,71 @@ const endDateTimePickerConfig = computed(() => {
     return config;
 });
 
+// Removes the ".00" returned by the database, the price field only accepts digits
+const formatDecimal = (value) => {
+    const number = parseFloat(value);
+
+    if (number % 1 !== 0) {
+        return number.toFixed(2);
+    }
+
+    return number.toString();
+}
+
+// True while the client form holds data taken from the selected vehicle
+const isClientFromVehicle = ref(false)
+
+// Fills the client form with the vehicle_clients record of the selected vehicle
+const applyVehicleClient = async vehicleClient => {
+    if (!vehicleClient) {
+        // Only remove data that came from a previously selected vehicle
+        if (isClientFromVehicle.value) {
+            client_id.value = null
+            clearClient()
+            save_client.value = false
+        }
+
+        return
+    }
+
+    const resolvedCountryId = vehicleClient.client_type_id === 3
+        ? vehicleClient.country_id ?? defaultForeignCountryId
+        : vehicleClient.country_id
+
+    // The related client can be missing from the list, for example when it was deleted
+    const isListedClient = clients.value.some(item => item.id === vehicleClient.client_id)
+
+    client_id.value = isListedClient ? vehicleClient.client_id : null
+    client_type_id.value = vehicleClient.client_type_id
+    country_id.value = resolvedCountryId
+    fullname.value = vehicleClient.fullname
+    email.value = vehicleClient.email
+    organization_number.value = vehicleClient.organization_number
+    address.value = vehicleClient.address
+    street.value = vehicleClient.street
+    postal_code.value = vehicleClient.postal_code
+    save_client.value = false
+    disabled_client.value = isListedClient
+    isClientFromVehicle.value = true
+
+    // The country watchers clear the phone, so it is assigned after they run
+    await nextTick()
+
+    phone.value = normalizePhoneForInput(vehicleClient.phone ?? '', vehicleClient.client_type_id === 3 ? resolvedCountryId : null)
+    landline.value = normalizeLandlineForInput(vehicleClient.landline)
+}
+
+// Last plate and vehicle accepted by the backend validation
+let validatedKey = null
+const getValidationKey = (plate, vehicleId) => JSON.stringify([plate, vehicleId])
+
 const selectVehicle = vehicle => {
     if (vehicle) {
         let _vehicle = vehicles.value.find(item => item.id === vehicle)
-    
+
+        // Vehicles from the list have no agreement of this type, so they need no validation
+        validatedKey = getValidationKey(_vehicle.reg_num, _vehicle.id)
+
         selectBrand(_vehicle.model?.brand.id)
 
         reg_num.value = _vehicle.reg_num
@@ -353,6 +483,20 @@ const selectVehicle = vehicle => {
         last_dist_belt.value = _vehicle.last_dist_belt
         last_dist_belt_date.value = _vehicle.last_dist_belt_date
         comments.value = _vehicle.comments
+        price.value = _vehicle.purchase_price ? formatDecimal(_vehicle.purchase_price) : null
+        iva_id.value = _vehicle.iva_purchase_id
+        applyVehicleClient(_vehicle.client_purchase)
+
+        sale_price.value = _vehicle.sale_price ? formatDecimal(_vehicle.sale_price) : null
+        sale_date.value = _vehicle.sale_date
+        // Keeps the original date, today is only the default for vehicles without one
+        purchase_date.value = _vehicle.purchase_date ?? formatDate(new Date())
+        iva_sale_id.value = _vehicle.iva_sale_id
+        sale_comments.value = _vehicle.sale_comments
+        iva_sale_amount.value = _vehicle.iva_sale_amount
+        iva_sale_exclusive.value = _vehicle.iva_sale_exclusive
+        total_sale.value = _vehicle.total_sale
+        discount.value = _vehicle.discount
     }
 }
 
@@ -363,6 +507,18 @@ const clearVehicle = () => {
     year.value = null
     color.value = null
     mileage.value = null
+    price.value = null
+    iva_id.value = null
+    sale_price.value = null
+    sale_date.value = null
+    iva_sale_id.value = null
+    sale_comments.value = null
+    iva_sale_amount.value = null
+    iva_sale_exclusive.value = null
+    total_sale.value = null
+    discount.value = null
+    purchase_date.value = formatDate(new Date())
+    applyVehicleClient(null)
     modelsByBrand.value = []
 }
 
@@ -449,6 +605,10 @@ const handleLandlineInput = () => {
 
 const nonNegativeNumericRules = [numericRangeValidator({ min: 0 })]
 const minOneNumericRules = [numericRangeValidator({ min: 1 })]
+const purchasePriceProps = isFromPayout ? decimalTextFieldProps : numericTextFieldProps
+const purchasePriceRules = isFromPayout ? [decimalRangeValidator({ min: 0 })] : nonNegativeNumericRules
+const normalizePurchasePrice = isFromPayout ? normalizeDecimalTextInput : normalizeNumericTextInput
+const handlePurchasePriceKeydown = event => isFromPayout ? handleDecimalTextFieldKeydown(event) : handlePhoneKeydown(event)
 
 const handlePhoneKeydown = event => {
     const allowedKeys = [
@@ -550,6 +710,7 @@ const getModels = computed(() => {
 })
 
 const clearClient = () => {
+    isClientFromVehicle.value = false
     fullname.value = null
     email.value = null
     organization_number.value = null
@@ -567,6 +728,9 @@ const clearClient = () => {
 
 const selectClient = client => {
     if (client) {
+        // A manually chosen client must not be removed when the vehicle changes
+        isClientFromVehicle.value = false
+
         const _client = clients.value.find(item => item.id === client)
         if (!_client) return
 
@@ -616,6 +780,61 @@ const formatOrgNumber = () => {
     numbers = numbers.slice(0, -4) + '-' + numbers.slice(-4)
   }
   organization_number.value = numbers
+}
+
+const getPayoutClient = personNumber => {
+    const privateType = client_types.value.find(type => type.name === 'Privat')
+    if (!privateType) return null
+
+    const privateClients = clients.value.filter(client => client.client_type_id === privateType.id)
+    const getNumber = client => String(client.organization_number ?? '').replace(/[\s+-]/g, '')
+    const exactMatches = privateClients.filter(client => getNumber(client) === personNumber)
+
+    if (exactMatches.length)
+        return exactMatches.length === 1 ? exactMatches[0] : null
+
+    // Stored customers can omit the century; do not match two different 12-digit identities.
+    const shortMatches = privateClients.filter(client => {
+        const number = getNumber(client)
+        return (number.length === 10 && personNumber.length === 12
+            || number.length === 12 && personNumber.length === 10)
+            && number.slice(-10) === personNumber.slice(-10)
+    })
+
+    return shortMatches.length === 1 ? shortMatches[0] : null
+}
+
+const prefillFromPayout = async ({ plate, personNumber, mobileNumber, amount }) => {
+    reg_num.value = String(plate ?? '').trim().toUpperCase()
+    price.value = formatDecimal(amount)
+    iva_id.value = 1
+
+    await searchVehicleByPlate()
+
+    const payoutPhone = normalizePhoneForInput(mobileNumber)
+    phone.value = payoutPhone
+
+    const digits = String(personNumber ?? '').replace(/[\s+-]/g, '')
+    if (!/^(?:\d{10}|\d{12})$/.test(digits)) {
+        advisor.value = {
+            type: 'warning',
+            message: 'Betalningen saknar ett giltigt personnummer. Ange personnumret under Kunder.',
+            show: true
+        }
+        return
+    }
+
+    const client = getPayoutClient(digits)
+    organization_number.value = digits
+    formatOrgNumber()
+    await searchPerson()
+
+    if (client) {
+        client_id.value = client.id
+        selectClient(client.id)
+        if (payoutPhone)
+            phone.value = payoutPhone
+    }
 }
 
 const truncateText = (text, length = 30) => {
@@ -774,6 +993,88 @@ const handleChange = (val) => {
 }
 
 /**
+ * Validates the vehicle against the backend VehicleRequest before moving forward,
+ * so the user gets the same response as on the final submit.
+ * Returns true only when the flow can continue. It returns false when the vehicle
+ * is rejected, or when an existing one was just selected from the list.
+ */
+const validateVehicle = async () => {
+    const payload = {
+        reg_num: reg_num.value,
+        vehicle_id: vehicle_id.value,
+        agreement_type_id: 2
+    }
+    const key = getValidationKey(payload.reg_num, payload.vehicle_id)
+
+    // Already validated, no new request until the plate or the vehicle changes
+    if (key === validatedKey) return true
+
+    isRequestOngoing.value = true
+
+    try {
+        const response = await vehiclesStores.validateRegNum(payload)
+
+        if (!response.vehicle_id) {
+            validatedKey = key
+
+            return true
+        }
+
+        // The vehicle exists without a purchase agreement: fill the form with its data
+        const isListed = !isFromPayout && vehicles.value.some(item => item.id === response.vehicle_id)
+
+        if (isListed) {
+            vehicle_id.value = response.vehicle_id
+            selectVehicle(response.vehicle_id)
+        }
+
+        advisor.value = {
+            type: isListed ? 'success' : 'warning',
+            message: isFromPayout
+                ? 'Fordonet finns redan i lager och kan inte kopplas till ett inköpsavtal från en betalning.'
+                : (isListed
+                    ? 'Fordonet är registrerat men har inget kopplat inköpsavtal. Det har valts, kontrollera uppgifterna innan du fortsätter'
+                    : 'Fordonet är registrerat men har inget kopplat inköpsavtal. Det kan dock inte väljas i listan'),
+            show: true
+        }
+
+        setTimeout(() => {
+            advisor.value = {
+                type: '',
+                message: '',
+                show: false
+            }
+        }, 3000)
+
+        return false
+    } catch (error) {
+        if (error?.feedback === 'vehicle_already_exists') {
+            messageVehicleExistentDialog.value = error.message
+            redirectTo.value = error.redirect
+            showVehicleExistentDialog.value = true
+        } else {
+            advisor.value = {
+                type: 'error',
+                message: error?.message || 'Ett serverfel uppstod. Försök igen.',
+                show: true
+            }
+
+            setTimeout(() => {
+                advisor.value = {
+                    type: '',
+                    message: '',
+                    show: false
+                }
+            }, 3000)
+        }
+
+        return false
+    } finally {
+        isRequestOngoing.value = false
+    }
+}
+
+/**
  * Buscar información del vehículo por matrícula usando la API car.info
  * Llena automáticamente los campos: Modell, Kaross, Drivmedel, etc.
  */
@@ -795,6 +1096,9 @@ const searchVehicleByPlate = async () => {
 
         return
     }
+
+    // Don't query car.info if the vehicle can't be registered
+    if (!(await validateVehicle())) return
 
     isRequestOngoing.value = true
 
@@ -895,11 +1199,14 @@ const searchVehicleByPlate = async () => {
             show: true
         }
     } finally {
+        const notification = advisor.value
         setTimeout(() => {
-            advisor.value = {
-                type: '',
-                message: '',
-                show: false
+            if (advisor.value === notification) {
+                advisor.value = {
+                    type: '',
+                    message: '',
+                    show: false
+                }
             }
         }, 3000)
 
@@ -1032,12 +1339,15 @@ const onSubmit = async () => {
             
             return
         } else {
+            // Stay on this tab if the backend rejects the vehicle
+            if (!(await validateVehicle())) return
+
             // Avanzar al siguiente tab
             currentTab.value++
             return
         }
     }
-    
+
     if (currentTab.value === 1) {
         if (hasTab1Errors) {
             await nextTick()
@@ -1204,6 +1514,15 @@ const onSubmit = async () => {
                 formData.append('last_dist_belt', last_dist_belt.value)
                 formData.append('last_dist_belt_date', last_dist_belt_date.value)
 
+                //si ya fue vendido, agregar los datos de la venta
+                formData.append('sale_price', sale_price.value)
+                formData.append('sale_date', sale_date.value)
+                formData.append('iva_sale_id', iva_sale_id.value)
+                formData.append('sale_comments', sale_comments.value)
+                formData.append('iva_sale_amount', iva_sale_amount.value)
+                formData.append('iva_sale_exclusive', iva_sale_exclusive.value)
+                formData.append('total_sale', total_sale.value)
+                formData.append('discount', discount.value)
                 //vehicle payment
                 formData.append('is_loan', is_loan.value)
                 formData.append('loan_amount', loan_amount.value === 0 ? null : loan_amount.value)
@@ -1247,7 +1566,9 @@ const onSubmit = async () => {
 
                 formData.append('terms_other_conditions', terms_other_conditions.value)
                 formData.append('terms_other_information', terms_other_information.value)
-                
+
+                if (payoutPrefill?.payoutId)
+                    formData.append('payout_id', payoutPrefill.payoutId)
 
                 isRequestOngoing.value = true
 
@@ -1391,7 +1712,7 @@ onBeforeRouteLeave((to, from, next) => {
 
 <template>
     <section class="page-section agreements-page" ref="sectionEl">
-        <LoadingOverlay :is-loading="isRequestOngoing" />
+        <LoadingOverlay :is-loading="isRequestOngoing || isPrefillingPayout" />
         
         <VSnackbar
             v-model="advisor.show"
@@ -1499,7 +1820,7 @@ onBeforeRouteLeave((to, from, next) => {
                                         :class="windowWidth < 1024 ? 'flex-column' : 'flex-row'"
                                         :style="windowWidth >= 1024 ? 'gap: 24px;' : 'gap: 16px;'"
                                     >
-                                        <div :style="windowWidth < 1024 ? 'width: 100%;' : 'width: calc(50% - 12px);'">
+                                        <div v-if="!isFromPayout" :style="windowWidth < 1024 ? 'width: 100%;' : 'width: calc(50% - 12px);'">
                                             <VLabel class="mb-1 text-body-2 text-high-emphasis" text="Lagerbilar" />
                                             <AppAutocomplete
                                                 v-model="vehicle_id"
@@ -2086,11 +2407,11 @@ onBeforeRouteLeave((to, from, next) => {
                                             <VLabel class="mb-1 text-body-2 text-high-emphasis" text="Inköpspris*" />
                                             <VTextField
                                                 v-model="price"
-                                                v-bind="numericTextFieldProps"
+                                                v-bind="purchasePriceProps"
                                                 suffix="KR"
-                                                :rules="[requiredValidator, ...nonNegativeNumericRules]"
-                                                @input="price = normalizeNumericTextInput(price)"
-                                                @keydown="handlePhoneKeydown"
+                                                :rules="[requiredValidator, ...purchasePriceRules]"
+                                                @input="price = normalizePurchasePrice(price)"
+                                                @keydown="handlePurchasePriceKeydown"
                                             />
                                         </div>
                                         <div :style="windowWidth < 1024 ? 'width: 100%;' : 'width: calc(50% - 12px);'">
@@ -2137,7 +2458,7 @@ onBeforeRouteLeave((to, from, next) => {
                                                 v-model="iva_purchase_amount"
                                                 disabled
                                                 suffix="KR"
-                                                :rules="[requiredValidator, ...nonNegativeNumericRules]"
+                                                :rules="[requiredValidator, ...purchasePriceRules]"
                                                 @input="iva_purchase_amount = normalizeNumericTextInput(iva_purchase_amount)"
                                                 @keydown="handlePhoneKeydown"
                                             />
@@ -2149,7 +2470,7 @@ onBeforeRouteLeave((to, from, next) => {
                                                 v-model="iva_purchase_exclusive"
                                                 disabled
                                                 suffix="KR"
-                                                :rules="[requiredValidator, ...nonNegativeNumericRules]"
+                                                :rules="[requiredValidator, ...purchasePriceRules]"
                                                 @input="iva_purchase_exclusive = normalizeNumericTextInput(iva_purchase_exclusive)"
                                                 @keydown="handlePhoneKeydown"
                                             />
@@ -2395,7 +2716,7 @@ onBeforeRouteLeave((to, from, next) => {
                     <VBtn class="btn-light" @click="showVehicleExistentDialog = false">
                         Stäng
                     </VBtn>
-                    <VBtn class="btn-gradient" :to="{ name: redirectTo }" >
+                    <VBtn v-if="redirectTo" class="btn-gradient" :to="{ name: redirectTo }" >
                         Gå till fordonet
                     </VBtn>
                 </VCardText>

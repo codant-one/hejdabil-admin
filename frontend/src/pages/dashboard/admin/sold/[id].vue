@@ -252,6 +252,9 @@ async function fetchData() {
             model_id.value = vehicle.value.model_id
         }
 
+        // Must run before the initial snapshot, so the preloaded client is not seen as a change
+        await applyVehicleClient(vehicle.value.client_sale)
+
         nextTick(() => {
              initialData.value = JSON.parse(JSON.stringify(currentData.value))
         })
@@ -265,6 +268,36 @@ const formatDate = (date) => {
   const month = String(date.getMonth() + 1).padStart(2, '0') // meses de 0 a 11
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+// Fills the client form with the vehicle_clients sale record (type 1) of the vehicle
+const applyVehicleClient = async vehicleClient => {
+    if (!vehicleClient) return
+
+    const resolvedCountryId = vehicleClient.client_type_id === 3
+        ? vehicleClient.country_id ?? defaultForeignCountryId
+        : vehicleClient.country_id
+
+    // The related client can be missing from the list, for example when it was deleted
+    const isListedClient = clients.value.some(item => item.id === vehicleClient.client_id)
+
+    client_id.value = isListedClient ? vehicleClient.client_id : null
+    client_type_id.value = vehicleClient.client_type_id
+    country_id.value = resolvedCountryId
+    fullname.value = vehicleClient.fullname
+    email.value = vehicleClient.email
+    organization_number.value = vehicleClient.organization_number
+    address.value = vehicleClient.address
+    street.value = vehicleClient.street
+    postal_code.value = vehicleClient.postal_code
+    save_client.value = false
+    disabled_client.value = isListedClient
+
+    // The country watchers clear the phone, so it is assigned after they run
+    await nextTick()
+
+    phone.value = normalizePhoneForInput(vehicleClient.phone ?? '', vehicleClient.client_type_id === 3 ? resolvedCountryId : null)
+    landline.value = normalizeLandlineForInput(vehicleClient.landline)
 }
 
 const clearClient = () => {
@@ -1175,6 +1208,7 @@ onBeforeRouteLeave((to, from, next) => {
                                     >
                                         <div :style="windowWidth < 1024 ? 'width: 100%;' : 'width: calc(50% - 12px);'">
                                             <AppAutocomplete
+                                                :menu-props="{ maxHeight: '300px' }"
                                                 v-model="client_id"
                                                 label="Kunder"
                                                 :items="clients"

@@ -169,6 +169,13 @@ class Client extends Model
         }
     }
 
+    // Called when restoring from the trash: deleting changed the state, so bring the previous one back
+    public static function restoreItem($id, $metadata) {
+        $client = self::find($id);
+        $client->state_id = $metadata->previous_state_id ?? 2;
+        $client->save();
+    }
+
     public static function activateClient($id) {
         $client = self::onlyTrashed()->where('id', $id)->first();
         $client->restore();

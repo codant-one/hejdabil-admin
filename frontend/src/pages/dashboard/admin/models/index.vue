@@ -1,17 +1,18 @@
 <script setup>
 
-import { ref, toRaw } from "vue";
+import { ref } from "vue";
 import { useDisplay } from "vuetify";
 import { themeConfig } from '@themeConfig'
 import { useBrandsStores } from '@/stores/useBrands'
 import { useModelsStores } from '@/stores/useModels'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
-import html2pdf from 'html2pdf.js';
 import { excelParser } from '@/plugins/csv/excelParser'
 import { openExternalLink } from '@/composables/useExternalLink'
 import AddNewModelDrawer from './AddNewModelDrawer.vue' 
 import AddNewModelMobile from './AddNewModelMobile.vue' 
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
+import InUseDialog from "@/components/dialogs/InUseDialog.vue";
+import html2pdf from 'html2pdf.js';
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
 
 const { width: windowWidth } = useWindowSize();
@@ -30,6 +31,8 @@ const totalModels = ref(0)
 const isRequestOngoing = ref(true)
 const isAddNewModelDrawerVisible = ref(false)
 const isConfirmDeleteDialogVisible = ref(false)
+const isInUseDialogVisible = ref(false)
+const inUseBy = ref('')
 const isDialogOpen = ref(false)
 const isModelFormEdited = ref(false);
 const isConfirmLeaveVisible = ref(false);
@@ -58,12 +61,6 @@ const readCachedCompany = () => {
 
 const company = ref(readCachedCompany())
 
-const setCompany = (value) => {
-  const normalized = value && typeof value === 'object' ? { ...value } : {};
-  company.value = normalized;
-  localStorage.setItem(COMPANY_STORAGE_KEY, JSON.stringify(normalized));
-};
-
 const sectionEl = ref(null);
 
 const advisor = ref({
@@ -80,7 +77,8 @@ const paginationData = computed(() => {
   const firstIndex = models.value.length ? (currentPage.value - 1) * rowPerPage.value + 1 : 0
   const lastIndex = models.value.length + (currentPage.value - 1) * rowPerPage.value
 
-  return `Visar ${ firstIndex } till ${ lastIndex } av ${ totalModels.value } modell`
+  return `${totalModels.value} resultat`;
+  //return `Visar ${ firstIndex } till ${ lastIndex } av ${ totalModels.value } modell`
 })
 
 // 👉 watching current page
@@ -153,8 +151,17 @@ const showDeleteDialog = modelData => {
 
 const removeModel = async () => {
   isConfirmDeleteDialogVisible.value = false
+  // A refused deletion rejects with the response body, which carries the reason
   let res = await modelsStores.deleteModel(selectedModel.value.id)
+    .catch(error => ({ data: error }))
   selectedModel.value = {}
+
+  if (res.data.feedback === 'has_dependencies') {
+    inUseBy.value = res.data.data.used_by
+    isInUseDialogVisible.value = true
+
+    return true
+  }
 
   advisor.value = {
     type: res.data.success ? 'success' : 'error',
@@ -415,7 +422,7 @@ const downloadCSV = async () => {
     let data = {
       ID: element.id,
       NAMN: element.name,
-      MÄRKE: element.brand.name ?? ''
+      MÄRKE: element.brand?.name ?? ''
     }
           
     dataArray.push(data)
@@ -525,7 +532,7 @@ onBeforeUnmount(() => {
         ]"
       >
         <div class="align-center font-blauer">
-          <h2>Modell</h2>
+          <h2>Modell <span v-if="hasLoaded">({{ totalModels }})</span></h2>
         </div>
 
         <VSpacer :class="windowWidth < 1024 ? 'd-none' : 'd-flex'"/>
@@ -649,7 +656,7 @@ onBeforeUnmount(() => {
             <td>
               <div class="d-flex align-center gap-x-4">
                 <VAvatar
-                  v-if="model.brand.logo"
+                  v-if="model.brand?.logo"
                   size="38"
                   variant="tonal"
                   rounded
@@ -665,8 +672,8 @@ onBeforeUnmount(() => {
                     <VIcon size="x-large" icon="custom-picture" />
                 </VAvatar>
                 <div class="d-flex flex-column">
-                  <span class="text-body-1 font-weight-medium text-high-emphasis">{{ model.brand.name }}</span>
-                  <span class="text-body-2 cursor-pointer" @click="seeUrl(model.brand)">{{ model.brand.url }}</span>
+                  <span class="text-body-1 font-weight-medium text-high-emphasis">{{ model.brand?.name }}</span>
+                  <span v-if="model.brand?.url" class="text-body-2 cursor-pointer" @click="seeUrl(model.brand)">{{ model.brand.url }}</span>
                 </div>
               </div>
             </td>
@@ -709,12 +716,12 @@ onBeforeUnmount(() => {
       >
         <VIcon
           :size="$vuetify.display.mdAndDown ? 80 : 120"
-          icon="custom-f-user"
+          icon="custom-steering-wheel"
         />
         <div class="empty-state-content">
-          <div class="empty-state-title">Du har inga modell än</div>
+          <div class="empty-state-title">Inga fordonsmodeller har lagts till ännu</div>
           <div class="empty-state-text">
-            Lägg till dina modell här.
+            Lägg till fordonsmodeller för att enkelt kunna organisera och hantera ditt fordonslager.
           </div>
         </div>
         <VBtn
@@ -729,7 +736,7 @@ onBeforeUnmount(() => {
         <VBtn
           class="btn-ghost"
           v-if="$vuetify.display.mdAndDown && $can('create', 'models')"
-          @click="isAddNewModelDrawerVisible = true"
+          @click="isDialogOpen = true"
         >
           Lägg till modell
           <VIcon icon="custom-arrow-right" size="24" />
@@ -757,7 +764,7 @@ onBeforeUnmount(() => {
                 <div class="expansion-panel-item-value">
                   <div class="d-flex align-center w-100">
                     <VAvatar
-                      v-if="model.brand.logo"
+                      v-if="model.brand?.logo"
                       size="38"
                       variant="tonal"
                       class="me-3"
@@ -776,8 +783,8 @@ onBeforeUnmount(() => {
                     </VAvatar>
 
                     <div class="d-flex flex-column gap-1">
-                      <span class="text-aqua">{{ model.brand.name }}</span>
-                      <span class="text-neutral-3" @click="seeUrl(model.brand)">
+                      <span class="text-aqua">{{ model.brand?.name }}</span>
+                      <span v-if="model.brand?.url" class="text-neutral-3" @click="seeUrl(model.brand)">
                         {{ model.brand.url }}
                       </span>
                     </div>
@@ -861,6 +868,13 @@ onBeforeUnmount(() => {
       </VCard>
     </VDialog>
 
+    <!-- 👉 Record in use -->
+    <InUseDialog
+      v-model:is-dialog-visible="isInUseDialogVisible"
+      title="Modellen kan inte tas bort"
+      :used-by="inUseBy"
+    />
+
     <!-- 👉 Confirm Delete -->
     <VDialog
       v-model="isConfirmDeleteDialogVisible"
@@ -885,8 +899,8 @@ onBeforeUnmount(() => {
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att permanent radera <strong>{{ selectedModel.name }}</strong>.
-        Denna åtgärd kan inte ångras.
+          Du är på väg att flytta <strong>{{ selectedModel.name }}</strong> till papperskorgen. 
+          Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">

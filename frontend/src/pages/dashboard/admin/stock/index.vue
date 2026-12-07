@@ -137,6 +137,7 @@ const columnOptions = [
   { id: 'info', label: 'Bilinfo' },
   { id: 'reg_num', label: 'Reg nr' },
   { id: 'purchase_price', label: 'Inköpspris' },
+  { id: 'agreement_purchase', label: 'Inköpsavtal' },
   { id: 'mileage', label: 'Miltal' },
   { id: 'comments', label: 'Anteckningar' },
   { id: 'state', label: 'Status' },
@@ -154,7 +155,7 @@ const availableColumnOptions = computed(() => {
     : columnOptions.filter(opt => opt.id !== 'supplier')
 })
 
-const defaultColumns = computed(() => availableColumnOptions.value.slice(0, 5).map(opt => opt.id))
+const defaultColumns = computed(() => availableColumnOptions.value.slice(0, 6).map(opt => opt.id))
 
 watch(
   () => role.value,
@@ -375,16 +376,29 @@ const showVehicle = async (id, mobile = false) => {
   selectedVehicle.value = vehicles.value.filter((element) => element.id === id )[0]
 }
 
+const vehicleAgreements = ref([])
+
 const reviewAgreements = async () => {
   isConfirmDeleteDialogVisible.value = false
+  vehicleAgreements.value = []
 
   let res = await vehiclesStores.getAgreements(selectedVehicle.value.id)
 
-  isConfirmWarningDeleteDialogVisible.value = res.data.data.has_agreement
+  vehicleAgreements.value = res.data.data.agreements ?? []
 
-  if (!res.data.data.has_agreement) {
+  // The list also includes agreements that has_agreement misses, such as trade-ins
+  const hasAgreements = res.data.data.has_agreement || vehicleAgreements.value.length > 0
+
+  isConfirmWarningDeleteDialogVisible.value = hasAgreements
+
+  if (!hasAgreements) {
     removeVehicle()
   }
+}
+
+const openDeleteAgreement = agreementData => {
+  isConfirmWarningDeleteDialogVisible.value = false
+  seeAgreement(agreementData)
 }
 
 const removeVehicle = async () => {
@@ -459,6 +473,39 @@ const onSubmit = async () => {
     }
   })
 }
+
+// Agreements without a generated file are left out of the PDF actions
+const getPurchaseAgreementPdfs = vehicle => (vehicle?.agreements_purchase ?? []).filter(agreement => agreement.file)
+
+const openAgreementPdf = async agreementData => {
+  await openOrDownloadFile(themeConfig.settings.urlStorage + agreementData.file)
+}
+
+// Stock only offers to create the purchase agreement, when the vehicle doesn't have one yet
+const getCreateAgreementActions = vehicle => {
+  // The create forms only list the vehicles of the user's own supplier, admins only those without one
+  const isListedInForm = ['Supplier', 'User'].includes(role.value) || vehicle?.supplier_id === null
+
+  if (!isListedInForm) return []
+
+  return [
+    { label: 'Skapa inköpsavtal', route: 'dashboard-admin-agreements-purchase', agreements: vehicle.agreements_purchase, linkedId: vehicle.agreement_purchase_id }
+  ].filter(action => !action.agreements?.length && !action.linkedId)
+}
+
+const createAgreement = (action, vehicle) => {
+  router.push({ name : action.route, query: { vehicle_id: vehicle.id, reg_num: vehicle.reg_num } })
+}
+
+// Opens the agreements page focused on the given agreement
+const seeAgreement = agreementData => {
+  router.push({ name : 'dashboard-admin-agreements', query: { file_id: agreementData.id } })
+}
+
+const payoutDetailRoute = payoutId => ({
+  name: 'dashboard-admin-payouts',
+  query: { payout_id: payoutId },
+})
 
 const seeClient = clientData => {
   router.push({ name : 'dashboard-admin-clients-id', params: { id: clientData.id } })
@@ -1101,10 +1148,11 @@ onBeforeUnmount(() => {
         <!-- 👉 table head -->
         <thead>
           <tr>
-            <th scope="col" v-if="isColVisible('purchase_date')"> Inköpsdatum </th>
+            <th class="text-center" scope="col" v-if="isColVisible('purchase_date')"> Inköpsdatum </th>
             <th scope="col" v-if="isColVisible('info')"> Bilinfo</th>
             <th class="text-center" scope="col" v-if="isColVisible('reg_num')"> Reg nr </th>
             <th class="text-center" scope="col" v-if="isColVisible('purchase_price')"> Inköpspris </th>
+            <th class="text-center" scope="col" v-if="isColVisible('agreement_purchase')"> Inköpsavtal </th>
             <th class="text-center" scope="col" v-if="isColVisible('mileage')"> Miltal </th>
             <th class="text-center" scope="col" v-if="isColVisible('comments')"> Anteckningar </th>
             <th class="text-center" scope="col" v-if="isColVisible('state')"> Status </th>
@@ -1122,7 +1170,7 @@ onBeforeUnmount(() => {
             v-for="vehicle in vehicles"
             :key="vehicle.id"
             style="height: 3rem;">
-            <td v-if="isColVisible('purchase_date')"> {{ vehicle.purchase_date }} </td>
+            <td class="text-center" v-if="isColVisible('purchase_date')"> {{ vehicle.purchase_date }} </td>
             <td class="cursor-pointer" v-if="isColVisible('info')" @click="showVehicle(vehicle.id, false)">
               <div class="d-flex align-center gap-x-3"> 
                 <VAvatar
@@ -1159,6 +1207,20 @@ onBeforeUnmount(() => {
             </td>   
             <td class="text-center" v-if="isColVisible('reg_num')"> {{ vehicle.reg_num }} </td>             
             <td class="text-center" v-if="isColVisible('purchase_price')"> {{ formatNumber(vehicle.purchase_price ?? 0) }} kr </td>
+            <td class="text-center" v-if="isColVisible('agreement_purchase')">
+              <template v-if="vehicle.agreements_purchase?.length">
+                <template v-for="(agreement, index) in vehicle.agreements_purchase" :key="agreement.id">
+                  <span
+                    v-if="$can('view', 'agreements')"
+                    class="font-weight-medium cursor-pointer text-aqua"
+                    @click="seeAgreement(agreement)"
+                  >{{ agreement.agreement_id }}</span>
+                  <span v-else>{{ agreement.agreement_id }}</span>
+                  <span v-if="index < vehicle.agreements_purchase.length - 1">, </span>
+                </template>
+              </template>
+              <span v-else>-</span>
+            </td>
             <td class="text-center" v-if="isColVisible('mileage')"> {{ vehicle.mileage === null ? '' : formatNumberInteger(vehicle.mileage ?? '0,00') + ' Mil' }}</td>
             <td class="text-center" v-if="isColVisible('comments')">
               <VTooltip 
@@ -1279,6 +1341,15 @@ onBeforeUnmount(() => {
                     </template>
                     <VListItemTitle>Visa</VListItemTitle>
                   </VListItem>
+                  <VListItem
+                    v-if="vehicle.payout_id && $can('view', 'payouts')"
+                    :to="payoutDetailRoute(vehicle.payout_id)"
+                  >
+                    <template #prepend>
+                      <VIcon icon="custom-swish" size="24" class="mr-2" />
+                    </template>
+                    <VListItemTitle>Visa Swish</VListItemTitle>
+                  </VListItem>
                   <VListItem 
                     v-if="$can('edit', 'stock')" 
                     @click="sellVehicle(vehicle)"
@@ -1297,6 +1368,30 @@ onBeforeUnmount(() => {
                     </template>
                     <VListItemTitle>Redigera</VListItemTitle>
                   </VListItem>
+                  <template v-if="$can('create', 'agreements')">
+                    <VListItem
+                      v-for="action in getCreateAgreementActions(vehicle)"
+                      :key="action.route"
+                      @click="createAgreement(action, vehicle)"
+                    >
+                      <template #prepend>
+                        <VIcon icon="custom-contract" size="24" class="mr-2" />
+                      </template>
+                      <VListItemTitle>{{ action.label }}</VListItemTitle>
+                    </VListItem>
+                  </template>
+                  <template v-if="$can('view', 'agreements')">
+                    <VListItem
+                      v-for="agreement in getPurchaseAgreementPdfs(vehicle)"
+                      :key="agreement.id"
+                      @click="openAgreementPdf(agreement)"
+                    >
+                      <template #prepend>
+                        <VIcon icon="custom-pdf" size="24" class="mr-2" />
+                      </template>
+                      <VListItemTitle>Visa inköpsavtal #{{ agreement.agreement_id }}</VListItemTitle>
+                    </VListItem>
+                  </template>
                   <VListItem
                     class="d-none"
                     v-if="$can('view', 'stock')"
@@ -1396,6 +1491,24 @@ onBeforeUnmount(() => {
             <div class="mb-6">
               <div class="expansion-panel-item-label">Inköpspris</div>
               <div class="expansion-panel-item-value">{{ formatNumber(vehicle.purchase_price ?? 0) }} kr</div>
+            </div>
+
+            <div class="mb-6">
+              <div class="expansion-panel-item-label">Inköpsavtal</div>
+              <div class="expansion-panel-item-value">
+                <template v-if="vehicle.agreements_purchase?.length">
+                  <template v-for="(agreement, index) in vehicle.agreements_purchase" :key="agreement.id">
+                    <span
+                      v-if="$can('view', 'agreements')"
+                      class="font-weight-medium cursor-pointer text-aqua"
+                      @click="seeAgreement(agreement)"
+                    >{{ agreement.agreement_id }}</span>
+                    <span v-else>{{ agreement.agreement_id }}</span>
+                    <span v-if="index < vehicle.agreements_purchase.length - 1">, </span>
+                  </template>
+                </template>
+                <span v-else>-</span>
+              </div>
             </div>
              
             <div class="mb-6">
@@ -1578,7 +1691,7 @@ onBeforeUnmount(() => {
           <VCol cols="12">
             <div class="d-flex gap-2 flex-wrap">
               <VBtn class="btn-gradient" size="small" @click="selectAllColumns">Alla</VBtn>
-              <VBtn class="btn-blue" size="small" @click="selectDefaultColumns">Standard (5)</VBtn>
+              <VBtn class="btn-blue" size="small" @click="selectDefaultColumns">Standard (6)</VBtn>
               <VBtn class="btn-light" size="small" @click="clearColumns">Rensa</VBtn>
             </div>
           </VCol>
@@ -1677,8 +1790,8 @@ onBeforeUnmount(() => {
         </div>
       </VCardText>
       <VCardText class="dialog-text">
-        Du är på väg att permanent radera <strong>{{ selectedVehicle.reg_num }}</strong> från ditt lager.
-        Denna åtgärd kan inte ångras.
+        Du är på väg att flytta <strong>{{ selectedVehicle.reg_num }}</strong> från ditt lager till papperskorgen. 
+        Händelsen loggas och objektet kan återställas vid behov.
       </VCardText>
 
       <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
@@ -1720,7 +1833,29 @@ onBeforeUnmount(() => {
       </VCardText>
       <VCardText class="dialog-text text-center">
         Bilen du försöker ta bort har aktiva eller sparade avtal kopplade till sig. 
-        Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort permanent.
+        Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort.
+      </VCardText>
+      <VCardText v-if="vehicleAgreements.length" class="dialog-text mt-4">
+        <div class="font-weight-medium mb-2">Avtal kopplade till fordonet:</div>
+        <div style="max-height: 200px; overflow-y: auto;">
+          <div
+            v-for="agreement in vehicleAgreements"
+            :key="agreement.id"
+            class="d-flex justify-space-between gap-3 py-1"
+          >
+            <span>
+              {{ agreement.type }}{{ agreement.is_interchange ? ' (inbytesfordon)' : '' }}
+            </span>
+            <span
+              v-if="$can('view', 'agreements')"
+              class="font-weight-medium cursor-pointer text-aqua"
+              @click="openDeleteAgreement(agreement)"
+            >
+              #{{ agreement.number }}
+            </span>
+            <span v-else class="font-weight-medium">#{{ agreement.number }}</span>
+          </div>
+        </div>
       </VCardText>
       <VCardText class="d-flex justify-center gap-3 flex-wrap dialog-actions">
         <VBtn 
@@ -1833,6 +1968,16 @@ onBeforeUnmount(() => {
     <VCard>
       <VList>
         <VListItem
+          v-if="selectedVehicleForAction.payout_id && $can('view', 'payouts')"
+          :to="payoutDetailRoute(selectedVehicleForAction.payout_id)"
+          @click="isMobileActionDialogVisible = false"
+        >
+          <template #prepend>
+            <VIcon icon="custom-swish" size="24" />
+          </template>
+          <VListItemTitle>Visa Swish</VListItemTitle>
+        </VListItem>
+        <VListItem
           v-if="$can('edit', 'stock')"
           @click="sellVehicle(selectedVehicleForAction); isMobileActionDialogVisible = false;"
         >
@@ -1850,6 +1995,30 @@ onBeforeUnmount(() => {
           </template>
           <VListItemTitle>Redigera</VListItemTitle>
         </VListItem>
+        <template v-if="$can('create', 'agreements')">
+          <VListItem
+            v-for="action in getCreateAgreementActions(selectedVehicleForAction)"
+            :key="action.route"
+            @click="createAgreement(action, selectedVehicleForAction); isMobileActionDialogVisible = false;"
+          >
+            <template #prepend>
+              <VIcon icon="custom-contract" size="24" />
+            </template>
+            <VListItemTitle>{{ action.label }}</VListItemTitle>
+          </VListItem>
+        </template>
+        <template v-if="$can('view', 'agreements')">
+          <VListItem
+            v-for="agreement in getPurchaseAgreementPdfs(selectedVehicleForAction)"
+            :key="agreement.id"
+            @click="openAgreementPdf(agreement); isMobileActionDialogVisible = false;"
+          >
+            <template #prepend>
+              <VIcon icon="custom-pdf" size="24" />
+            </template>
+            <VListItemTitle>Visa inköpsavtal #{{ agreement.agreement_id }}</VListItemTitle>
+          </VListItem>
+        </template>
         <VListItem
           class="d-none"
           v-if="$can('view', 'stock')"

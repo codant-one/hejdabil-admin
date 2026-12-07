@@ -2,7 +2,7 @@
 
 import { useDisplay } from "vuetify";
 import { useMobilePaginationScroll } from '@/@core/composable/useMobilePaginationScroll'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useClientsStores } from '@/stores/useClients'
 import { usePayoutsStores } from '@/stores/usePayouts'
 import { useConfigsStores } from '@/stores/useConfigs'
@@ -38,6 +38,7 @@ const configsStores = useConfigsStores()
 const ability = useAppAbility()
 const emitter = inject("emitter")
 const route = useRoute()
+const router = useRouter()
 
 const payouts = ref([])
 const searchQuery = ref('')
@@ -79,6 +80,7 @@ const newlyCreatedPayout = ref(null)
 const payoutReceiptRef = ref(null)
 const payoutReceiptMobileRef = ref(null)
 const isAutoGeneratingReceipt = ref(false)
+const isOpeningPurchaseAgreement = ref(false)
 const date = ref(null)
 const selectedExportType = ref(null)
 const isExportTypeMenuVisible = ref(false)
@@ -367,6 +369,58 @@ const PAYOUT_STATE_NAMES = {
 }
 
 const getPayoutStateId = payout => payout?.payout_state_id ?? payout?.state?.id ?? null
+
+const canCreatePurchaseAgreement = payout => {
+  if (getPayoutStateId(payout) !== 4 || payout.has_purchase_agreement || !ability.can('create', 'agreements'))
+    return false
+
+  if (role.value === 'Supplier')
+    return payout.supplier_id === userData.value?.supplier?.id
+
+  if (role.value === 'User')
+    return payout.supplier_id === userData.value?.supplier?.boss_id
+
+  return payout.supplier_id === null
+}
+
+const purchaseAgreementRoute = agreement => ({
+  name: 'dashboard-admin-agreements',
+  query: { file_id: agreement.id },
+})
+
+const createPurchaseAgreement = async payout => {
+  if (isOpeningPurchaseAgreement.value || !canCreatePurchaseAgreement(payout))
+    return
+
+  isOpeningPurchaseAgreement.value = true
+  const routeName = 'dashboard-admin-agreements-purchase'
+  payoutsStores.purchaseAgreementPrefill = {
+    payoutId: payout.id,
+    plate: payout.message,
+    personNumber: payout.payee_ssn,
+    mobileNumber: payout.payee_alias,
+    amount: payout.amount,
+  }
+
+  try {
+    const failure = await router.push({
+      name: routeName,
+      query: { from: 'payout' },
+    })
+
+    if (failure)
+      throw failure
+
+    if (router.currentRoute.value.name !== routeName)
+      throw new Error('Navigation did not reach the purchase agreement')
+  } catch (error) {
+    payoutsStores.purchaseAgreementPrefill = null
+    console.error('Error opening purchase agreement:', error)
+    showErrorMessage('Inköpsavtalet kunde inte öppnas.')
+  } finally {
+    isOpeningPurchaseAgreement.value = false
+  }
+}
 
 const hasReceiptImage = payout => !!payout?.image
 
@@ -929,6 +983,24 @@ const doCaptureAndSaveReceipt = async (payout, { force = false, refreshList = tr
       backgroundColor: '#ffffff',
       ignoreElements: (element) => {
         return element.hasAttribute('data-html2canvas-ignore');
+      },
+      onclone: (_document, clonedReceipt) => {
+        // Expand only the capture clone, including content below the scroll viewport.
+        const scrollContent = clonedReceipt.querySelector('.dialog-scroll-content');
+        for (const element of [clonedReceipt, scrollContent]) {
+          if (!element)
+            continue;
+
+          element.style.setProperty('height', 'auto', 'important');
+          element.style.setProperty('min-height', '0', 'important');
+          element.style.setProperty('max-height', 'none', 'important');
+          element.style.setProperty('overflow', 'visible', 'important');
+          element.style.setProperty('flex', 'none', 'important');
+          element.scrollTop = 0;
+        }
+
+        const overlayContent = clonedReceipt.closest('.v-overlay__content');
+        overlayContent?.style.setProperty('overflow', 'visible', 'important');
       }
     });
 
@@ -1720,6 +1792,7 @@ const onDatePickerUpdate = value => {
             <th scope="col" class="text-center"> Personnummer </th>
             <th scope="col" class="text-center"> Mobilnummer </th>
             <th scope="col" class="text-center"> Belopp </th>
+            <th scope="col" class="text-center"> Inköpsavtal </th>
             <th scope="col" v-if="(role === 'SuperAdmin' || role === 'Administrator')"> Leverantör </th>
             <th scope="col" class="text-center"> Status </th>
             <th scope="col"> Skapad av </th>
@@ -1737,6 +1810,16 @@ const onDatePickerUpdate = value => {
             <td class="text-center"> {{ payout.payee_ssn ?? ''}} </td>
             <td class="text-center"> +{{ payout.payee_alias ?? ''}} </td>
             <td class="text-center"> {{ formatNumber(payout.amount ?? 0) }} kr</td>
+            <td class="text-center">
+              <RouterLink
+                v-if="payout.purchase_agreement && $can('view', 'agreements')"
+                :to="purchaseAgreementRoute(payout.purchase_agreement)"
+                class="font-weight-medium text-aqua"
+              >
+                {{ payout.purchase_agreement.agreement_id }}
+              </RouterLink>
+              <span v-else>{{ payout.purchase_agreement?.agreement_id ?? '-' }}</span>
+            </td>
             <td style="width: 1%; white-space: nowrap" v-if="(role === 'SuperAdmin' || role === 'Administrator')">
               <VTooltip
                 v-if="payout.supplier && getPayoutSupplierDisplayText(payout).length > payoutSupplierMaxLength"
@@ -1825,6 +1908,16 @@ const onDatePickerUpdate = value => {
                       <VIcon icon="custom-eye" size="24" />
                     </template>
                     <VListItemTitle>Visa detaljer</VListItemTitle>
+                  </VListItem>
+                  <VListItem
+                    v-if="canCreatePurchaseAgreement(payout)"
+                    :disabled="isOpeningPurchaseAgreement"
+                    @click="createPurchaseAgreement(payout)"
+                  >
+                    <template #prepend>
+                      <VIcon icon="custom-contract" size="24" />
+                    </template>
+                    <VListItemTitle>Skapa inköpsavtal</VListItemTitle>
                   </VListItem>
                   <VListItem
                     v-if="$can('edit','payouts') && payout.state.id === 4 && (role === 'Supplier' || role === 'User')"
@@ -1938,6 +2031,19 @@ const onDatePickerUpdate = value => {
                 <div class="expansion-panel-item-value">
                   +{{ payout.payee_alias ?? "" }}
                 </div>
+              </div>
+            </div>
+            <div class="mb-6">
+              <div class="expansion-panel-item-label">Inköpsavtal</div>
+              <div class="expansion-panel-item-value">
+                <RouterLink
+                  v-if="payout.purchase_agreement && $can('view', 'agreements')"
+                  :to="purchaseAgreementRoute(payout.purchase_agreement)"
+                  class="font-weight-medium text-aqua"
+                >
+                  {{ payout.purchase_agreement.agreement_id }}
+                </RouterLink>
+                <span v-else>{{ payout.purchase_agreement?.agreement_id ?? '-' }}</span>
               </div>
             </div>
             <div class="mb-6">
@@ -2097,10 +2203,9 @@ const onDatePickerUpdate = value => {
         :scrim="false"
         transition="dialog-bottom-transition"
       :class="['action-dialog dialog-fullscreen', { 'receipt-capture-hidden': isAutoGeneratingReceipt }]">
-       <VCard ref="payoutReceiptMobileRef" class="payout-receipt-card">
-        <VCardText 
-          class="dialog-title-box px-4 pb-0 flex-row" 
-          :style="selectedPayout.payout_state_id !== 5 ? 'height: 30px !important;' : 'height: 50px !important;'"
+       <VCard ref="payoutReceiptMobileRef" class="payout-receipt-card payout-receipt-mobile">
+        <VCardText
+          class="dialog-title-box payout-receipt-mobile-header px-4 pt-3 pb-0 flex-row align-center"
           data-html2canvas-ignore="true">
           <div class="dialog-title d-flex justify-between w-100">
             <VBtn
@@ -2123,65 +2228,68 @@ const onDatePickerUpdate = value => {
           </div>
         </VCardText>
 
-        <VCardText class="dialog-text pa-4" v-if="selectedPayout.state">
-          <div class="bg-alert">
-            <div
-              class="status-chip"
-              :class="`status-chip-${resolveStatus(selectedPayout.state.id)?.class}`"
-            >
-              {{ selectedPayout.state.name }}
-            </div>
-            <VCardText class="big-icon justify-center d-flex flex-column align-center gap-3 py-0">
-              <VIcon v-if="selectedPayout.payout_state_id === 4" size="96" icon="custom-f-checkmark" />
-              <VIcon v-if="selectedPayout.payout_state_id === 1" size="96" icon="custom-f-info" />
-              <VIcon v-if="selectedPayout.payout_state_id === 3 || selectedPayout.payout_state_id === 5" size="96" icon="custom-f-cancel" />
-              <span class="text-amount">{{ formatNumber(selectedPayout.amount) }} kr</span>
-              <div class="d-flex gap-2 title-organization justify-center align-center">
-                  <span class="text-date-swish">
-                    {{ formatDateYMD(selectedPayout.created_at) }}
-                  </span>
-                  <VIcon size="16" icon="custom-clock" />
-                  <span class="text-date-swish">
-                    {{ selectedPayout.created_at ? formatDate(selectedPayout.created_at, { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}}
-                  </span>
+        <div class="dialog-scroll-content">
+          <VCardText class="dialog-text pa-4" v-if="selectedPayout.state">
+            <div class="bg-alert">
+              <div
+                class="status-chip"
+                :class="`status-chip-${resolveStatus(selectedPayout.state.id)?.class}`"
+              >
+                {{ selectedPayout.state.name }}
               </div>
-              <span class="text-reference">{{ selectedPayout.reference }}</span>
-            </VCardText>
-          </div>      
-        </VCardText>
+              <VCardText class="big-icon justify-center d-flex flex-column align-center gap-3 py-0">
+                <VIcon v-if="selectedPayout.payout_state_id === 4" size="96" icon="custom-f-checkmark" />
+                <VIcon v-if="selectedPayout.payout_state_id === 1" size="96" icon="custom-f-info" />
+                <VIcon v-if="selectedPayout.payout_state_id === 3 || selectedPayout.payout_state_id === 5" size="96" icon="custom-f-cancel" />
+                <span class="text-amount">{{ formatNumber(selectedPayout.amount) }} kr</span>
+                <div class="d-flex gap-2 title-organization justify-center align-center">
+                    <span class="text-date-swish">
+                      {{ formatDateYMD(selectedPayout.created_at) }}
+                    </span>
+                    <VIcon size="16" icon="custom-clock" />
+                    <span class="text-date-swish">
+                      {{ selectedPayout.created_at ? formatDate(selectedPayout.created_at, { hour: '2-digit', minute: '2-digit', hour12: false }) : ''}}
+                    </span>
+                </div>
+                <span class="text-reference">{{ selectedPayout.reference }}</span>
+              </VCardText>
+            </div>
+          </VCardText>
 
-        <VCardText class="dialog-text">
-          <span class="mb-2 d-flex justify-between text-neutral-3">
-            Namn: <strong class="text-black">{{ selectedPayout.fullname }}</strong>
-          </span>
-          <VDivider />
-          <span class="mb-2 d-flex justify-between mt-2 text-neutral-3">
-            Mobilnummer: <strong class="text-black">+{{ selectedPayout.payee_alias }}</strong>
-          </span>
-          <VDivider />
-          <span class="mb-2 d-flex justify-between mt-2 text-neutral-3">
-            Personnummer: <strong class="text-black">{{ selectedPayout.payee_ssn }}</strong>
-          </span>
-          <VDivider v-if="selectedPayout.message" class="mb-2"/>
-          <span v-if="selectedPayout.message">
-            Meddelande: <br> <strong class="text-black">{{ selectedPayout.message }}</strong>
-          </span>
-          <VDivider v-if="selectedPayout.error_message" class="mb-2"/>
-          <span v-if="selectedPayout.error_message && selectedPayout.payout_state_id !== 4">
-            Felinformation: <br> <strong class="text-black">{{ selectedPayout.error_message }} ({{ selectedPayout.error_code }})</strong>
-          </span>
-        </VCardText>
+          <VCardText class="dialog-text">
+            <span class="mb-2 d-flex justify-between text-neutral-3">
+              Namn: <strong class="text-black">{{ selectedPayout.fullname }}</strong>
+            </span>
+            <VDivider />
+            <span class="mb-2 d-flex justify-between mt-2 text-neutral-3">
+              Mobilnummer: <strong class="text-black">+{{ selectedPayout.payee_alias }}</strong>
+            </span>
+            <VDivider />
+            <span class="mb-2 d-flex justify-between mt-2 text-neutral-3">
+              Personnummer: <strong class="text-black">{{ selectedPayout.payee_ssn }}</strong>
+            </span>
+            <VDivider v-if="selectedPayout.message" class="mb-2"/>
+            <span v-if="selectedPayout.message">
+              Meddelande: <br> <strong class="text-black">{{ selectedPayout.message }}</strong>
+            </span>
+            <VDivider v-if="selectedPayout.error_message" class="mb-2"/>
+            <span v-if="selectedPayout.error_message && selectedPayout.payout_state_id !== 4">
+              Felinformation: <br> <strong class="text-black">{{ selectedPayout.error_message }} ({{ selectedPayout.error_code }})</strong>
+            </span>
+          </VCardText>
 
-        <VCardText class="dialog-text pa-4 d-flex justify-center align-center gap-4" style="min-height: 32px;">
-          <img 
-            :src="bilflogg" 
+        </div>
+
+        <VCardText class="dialog-text payout-receipt-footer pa-4 d-flex justify-center align-center gap-4" style="min-height: 32px;">
+          <img
+            :src="bilflogg"
             alt="Bilflogg image"
             width="110"
             height="32"
             style="display: block; width: 110px; height: 32px; object-fit: contain; object-position: center; flex-shrink: 0;"
           />
           <VDivider vertical style="height: 32px; align-self: center; " />
-          <img 
+          <img
             :src="swish"
             alt="Swish image"
           />
@@ -2358,6 +2466,16 @@ const onDatePickerUpdate = value => {
               <VIcon icon="custom-eye" size="24" />
             </template>
             <VListItemTitle>Visa detaljer</VListItemTitle>
+          </VListItem>
+          <VListItem
+            v-if="canCreatePurchaseAgreement(selectedPayoutForAction)"
+            :disabled="isOpeningPurchaseAgreement"
+            @click="createPurchaseAgreement(selectedPayoutForAction); isMobileActionDialogVisible = false;"
+          >
+            <template #prepend>
+              <VIcon icon="custom-contract" size="24" />
+            </template>
+            <VListItemTitle>Skapa inköpsavtal</VListItemTitle>
           </VListItem>
           <VListItem
             v-if="$can('edit','payouts') && selectedPayoutForAction.state.id === 4 && (role === 'Supplier' || role === 'User')"
@@ -2606,6 +2724,23 @@ const onDatePickerUpdate = value => {
   .dialog-scroll-content {
     overflow-y: auto;
     overflow-x: hidden;
+  }
+
+  .payout-receipt-card > .payout-receipt-mobile-header {
+    flex: 0 0 auto;
+  }
+
+  .payout-receipt-mobile {
+    overflow: hidden !important;
+  }
+
+  .payout-receipt-mobile > .dialog-scroll-content {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .payout-receipt-mobile > .payout-receipt-footer {
+    flex: 0 0 auto !important;
   }
 
   .text-amount {

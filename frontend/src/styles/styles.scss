@@ -1,4 +1,8 @@
 :root {
+  --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sal: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --sar: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   --safe-area-top: env(safe-area-inset-top, 0px);
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
   --safe-area-left: env(safe-area-inset-left, 0px);
@@ -365,12 +369,72 @@ body .v-dialog .v-dialog-close-btn {
 
 body {
   font-family: "DM Sans", Arial, sans-serif !important;
+  padding-top: var(--safe-area-top);
+  padding-bottom: var(--safe-area-bottom);
   padding-left: var(--safe-area-left);
   padding-right: var(--safe-area-right);
 }
 
+input,
+select,
+textarea,
+.v-field__input,
+.v-select__selection {
+  font-size: 16px !important;
+}
+
+.v-application > .v-application__wrap,
+.layout-blank .v-application__wrap,
+.layout-wrapper.layout-nav-type-vertical .layout-content-wrapper,
+.layout-wrapper.layout-nav-type-horizontal {
+  min-block-size: calc(var(--vh, 1vh) * 100 - var(--safe-area-top) - var(--safe-area-bottom));
+}
+
+.layout-wrapper.layout-nav-type-horizontal.layout-navbar-sticky.horizontal-nav-sticky
+  .layout-navbar-and-nav-container {
+  padding-top: var(--safe-area-top);
+  margin-top: calc(-1 * var(--safe-area-top));
+}
+
+.layout-vertical-nav {
+  padding-top: var(--safe-area-top);
+  padding-bottom: var(--safe-area-bottom);
+  padding-left: var(--safe-area-left);
+  padding-right: var(--safe-area-right);
+}
+
+.layout-footer-sticky .layout-footer {
+  padding-bottom: var(--safe-area-bottom);
+}
+
+.v-app-bar {
+  box-sizing: content-box;
+  padding-top: var(--safe-area-top);
+  padding-left: var(--safe-area-left);
+  padding-right: var(--safe-area-right);
+}
+
+.v-app-bar.v-app-bar--bottom {
+  padding-top: 0;
+  padding-bottom: var(--safe-area-bottom);
+}
+
+body .navigation-bar {
+  padding-top: calc(24px + var(--safe-area-top));
+  padding-left: calc(24px + var(--safe-area-left));
+  padding-right: calc(24px + var(--safe-area-right));
+
+  @media (max-width: 1023px) {
+    padding-top: calc(16px + var(--safe-area-top));
+  }
+}
+
 .font-blauer {
   font-family: "Blauer Nue", Arial, sans-serif !important;
+}
+
+.v-text-field__prefix {
+  font-size: 16px;
 }
 
 .v-text-field .v-input__details {
@@ -1338,7 +1402,7 @@ body {
   right: 0 !important;
   border-radius: 0 !important;
   max-width: 100vw !important;
-  bottom: 88px;
+  bottom: calc(88px + var(--safe-area-bottom));
   top: auto !important;
 }
 
@@ -1362,7 +1426,8 @@ body {
   padding-right: calc(16px + env(safe-area-inset-right, 0px));
   border-radius: 24px 24px 0px 0px !important;
   box-shadow: none !important;
-  min-height: calc(56px + env(safe-area-inset-bottom, 0px));
+  height: calc(88px + var(--safe-area-bottom)) !important;
+  min-height: calc(88px + var(--safe-area-bottom));
 
   .v-bottom-navigation__content {
     gap: 8px;
@@ -1517,6 +1582,98 @@ body {
 
 .rounded-4 {
   border-radius: 16px !important;
+}
+
+body:has(.v-overlay-container .v-dialog--fullscreen.v-overlay--active:not(.dialog-bottom-full-width):not(.receipt-capture-hidden) > .v-overlay__content:not(.dialog-bottom-full-width)) .mobile-bottom-bar {
+  z-index: 1000;
+}
+
+.v-overlay-container .v-dialog--fullscreen:not(.dialog-bottom-full-width) > .v-overlay__content:not(.dialog-bottom-full-width) {
+  $scrollable-card-text: '.v-card-text:not(.dialog-title-box):not(.app-fullscreen-header):not(.dialog-actions):not(.flex-0)';
+
+  box-sizing: border-box;
+  height: 100%;
+  padding-top: var(--sat);
+  padding-bottom: var(--sab);
+  padding-left: var(--sal);
+  padding-right: var(--sar);
+  background: rgb(var(--v-theme-surface));
+
+  > .v-card {
+    height: 100%;
+  }
+  .close-btn {
+    top: 8px !important;
+    right: 8px !important;
+  }
+
+  // Sibling buttons are positioned from the overlay padding edge, not the card.
+  > .close-btn {
+    top: calc(var(--sat) + 8px) !important;
+    right: calc(var(--sar) + 8px) !important;
+  }
+  html.native-app & {
+    overflow: hidden;
+    overscroll-behavior: none;
+
+    > .v-form {
+      height: 100%;
+    }
+
+    > .v-form,
+    > .v-card,
+    > .v-form > .v-card {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      min-height: 0;
+      max-height: 100%;
+      overflow: hidden;
+    }
+
+    > .v-card,
+    > .v-form > .v-card {
+      > .dialog-title-box,
+      > .app-fullscreen-header,
+      > .v-toolbar,
+      > .dialog-actions,
+      > .v-card-actions,
+      > .v-divider {
+        flex: 0 0 auto;
+      }
+
+      > #{$scrollable-card-text} {
+        flex: 0 1 auto;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+        overscroll-behavior: none;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      &:not(:has(> #{$scrollable-card-text} ~ #{$scrollable-card-text})) > #{$scrollable-card-text},
+      > .dialog-scroll-content {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+        overscroll-behavior: none;
+        -webkit-overflow-scrolling: touch;
+      }
+    }
+
+    .close-btn {
+      position: absolute;
+      z-index: 10;
+    }
+
+    &:has(> .close-btn) {
+      > .v-card > .dialog-title-box,
+      > .v-form > .v-card > .dialog-title-box {
+        padding-right: 64px !important;
+      }
+    }
+  }
 }
 
 .dialog-bottom-full-width {

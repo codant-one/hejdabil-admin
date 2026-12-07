@@ -14,6 +14,7 @@ const supplier_id = ref(0)
 const supplierData = ref(null)
 const plans = ref(null)
 const userTab = ref(0)
+const boss = ref(null)
 
 const userData = ref(null)
 const role = ref('')
@@ -97,6 +98,12 @@ async function loadUserData() {
     supplier_id.value = userData.value.supplier.id;
 
     supplierData.value = await suppliersStores.showSupplier(supplier_id.value);
+
+    if (role.value === 'Supplier') {
+        boss.value = supplierData.value
+    } else {
+        boss.value = supplierData.value.boss
+    }
 
     plans.value = suppliersStores.getPlans;
 
@@ -275,12 +282,19 @@ const activeSubscription = async () => {
                             <VCardText class="card-title p-0 mb-4">
                                 {{ supplierData.plan.name }} 
                             </VCardText>
+
                             <VCardText 
-                                class="d-flex gap-2 align-start p-0"
+                                class="d-flex gap-2 align-start bg-gradient-plan mb-4"
                                 :class="windowWidth < 1024 ? 'flex-column' : 'flex-row'"
-                            >
+                                :style="windowWidth < 1024 ? 'width: 100%;' : 'width: max-content;'"
+                                >
                                 <div class="d-flex flex-column card-subtitle me-4">
-                                    <div class="p-0 card-subtitle">
+                                    <div class="p-0 card-subtitle d-flex align-center">
+                                        <VIcon
+                                            class="me-1"
+                                            icon="custom-pris-information-outlined"
+                                            size="16"
+                                        />
                                         Pris
                                     </div>
                                     <div class="p-0 card-content">
@@ -290,16 +304,19 @@ const activeSubscription = async () => {
                                 </div>
 
                                 <div class="d-flex flex-column card-subtitle">
-                                    <div class="p-0 card-subtitle">
+                                    <div class="p-0 card-subtitle d-flex align-center">
+                                        <VIcon
+                                            class="me-1"
+                                            icon="custom-calendar-2"
+                                            size="16"
+                                        />
                                         Prenumeration
                                     </div>
                                     <div class="p-0 card-content">
-                                        {{ formatDateSimple(supplierData.start_date) }} - {{ formatDateSimple(supplierData.end_date) }}
+                                        {{ formatDateSimple(boss.start_date) }} - {{ formatDateSimple(boss.end_date) }}
                                     </div>
                                 </div>
                             </VCardText>
-
-                            <VDivider class="my-4" />
 
                             <VCardText 
                                 class="d-flex justify-start gap-3 flex-wrap dialog-actions p-0"
@@ -335,6 +352,41 @@ const activeSubscription = async () => {
                     </VWindowItem>
 
                     <VWindowItem :value="1">
+                        <VCardText 
+                            class="d-flex gap-2 align-start bg-gradient-plan"
+                            :class="windowWidth < 1024 ? 'flex-column' : 'flex-row'"
+                            :style="windowWidth < 1024 ? 'width: 100%;' : 'width: max-content;'"
+                            >
+                            <div class="d-flex flex-column card-subtitle me-4">
+                                <div class="p-0 card-subtitle d-flex align-center">
+                                    <VIcon
+                                        class="me-1"
+                                        icon="custom-pris-information-outlined"
+                                        size="16"
+                                    />
+                                    Pris
+                                </div>
+                                <div class="p-0 card-content">
+                                    {{ supplierData.is_yearly ? supplierData.plan.price_annual : supplierData.plan.price_month }} kr / 
+                                    {{ supplierData.is_yearly ? 'år' : 'mån' }}
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-column card-subtitle">
+                                <div class="p-0 card-subtitle d-flex align-center">
+                                    <VIcon
+                                        class="me-1"
+                                        icon="custom-calendar-2"
+                                        size="16"
+                                    />
+                                    Prenumeration
+                                </div>
+                                <div class="p-0 card-content">
+                                    {{ formatDateSimple(boss.start_date) }} - {{ formatDateSimple(boss.end_date) }}
+                                </div>
+                            </div>
+                        </VCardText>
+
                         <billings
                             :customer-data="supplierData"
                             :is-supplier="true"
@@ -356,7 +408,6 @@ const activeSubscription = async () => {
             :scrollable="windowWidth >= 1024"
             :class="windowWidth >= 1024 ? 'action-dialog' : 'action-dialog dialog-fullscreen'"
             :transition="windowWidth < 1024 ? 'dialog-bottom-transition' : undefined"
-            :content-class="windowWidth < 1024 ? 'dialog-bottom-full-width' : undefined"
             width="560"
         >
             <!-- Dialog close btn -->
@@ -372,6 +423,7 @@ const activeSubscription = async () => {
             <VCard :class="windowWidth < 1024 ? 'h-100 d-flex flex-column' : ''">
                 <VCardText 
                     class="dialog-title-box flex-row" 
+                    :class="windowWidth < 1024 ? 'mb-2 pb-2 flex-0' : ''"
                     :style="windowWidth < 1024 ? '' : 'overflow-y: hidden;'"
                 >
                     <div class="dialog-title">
@@ -379,8 +431,11 @@ const activeSubscription = async () => {
                     </div>
                 </VCardText>
 
+                <VDivider :class="windowWidth < 1024 ? '' : 'd-none'"/>
+
                 <VCardText 
-                    class="dialog-text d-flex flex-column gap-4 card-form"
+                    class="d-flex flex-column gap-4 card-form"
+                    :class="windowWidth < 1024 ? '' : 'dialog-text'"
                     :style="windowWidth < 1024 ? 'overflow-y: auto; overflow-x: hidden;' : 'overflow-y: auto;'"
                 >
 
@@ -490,6 +545,12 @@ const activeSubscription = async () => {
 
 <style lang="scss">
 
+    .bg-gradient-plan {
+        background: linear-gradient(90deg, #EAFFF1 0%, #EAFFF8 50%, #ECFFFF 100%);
+        padding: 8px 16px;
+        border-radius: 16px;
+    }
+
     .scrollable-dialog-content {
         max-height: 90vh !important;
         overflow-y: auto !important;
@@ -578,14 +639,16 @@ const activeSubscription = async () => {
     }
 
     .card-subtitle {
-        font-size: 11px;
+        font-size: 14px;
         font-weight: 400;
         color: #878787;
     }
 
     .card-content {
-        font-size: 14px;
-        font-weight: 400;
+        font-weight: 700;
+        font-size: 16px;
+        line-height: 24px;
+        letter-spacing: 0;
         color: #454545;
     }
 

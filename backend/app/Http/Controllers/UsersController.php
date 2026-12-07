@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
 
 use Spatie\Permission\Middlewares\PermissionMiddleware;
 use App\Jobs\SendEmailJob;
+use App\Events\ForceLogoutUserEvent;
 
 use App\Models\User;
 use App\Models\UserDetails;
@@ -31,6 +32,55 @@ class UsersController extends Controller
         $this->middleware(PermissionMiddleware::class . ':create users|administrator')->only(['store']);
         $this->middleware(PermissionMiddleware::class . ':edit users|administrator')->only(['update','updatePasswordUser']);
         $this->middleware(PermissionMiddleware::class . ':delete users|administrator')->only(['destroy']);
+        // Reactivating is offered while creating a user, so either permission allows it
+        $this->middleware(PermissionMiddleware::class . ':create users|delete users|administrator')->only(['inactiveUser', 'activate']);
+    }
+
+    /**
+     * Administrators that were deleted and can be reactivated.
+     */
+    private function deletedAdministrators()
+    {
+        return User::onlyTrashed()->whereHas('roles', function ($query) {
+            $query->whereIn('name', ['SuperAdmin', 'Administrator']);
+        });
+    }
+
+    /**
+     * Tells the create form whether the email belongs to a deleted administrator.
+     */
+    public function inactiveUser(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'email' => ['required', 'email']
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'feedback' => 'params_validation_failed',
+                'message' => $validator->errors()
+            ], 400);
+        }
+
+        try {
+
+            $user = $this->deletedAdministrators()->where('email', $request->email)->first();
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'inactive_user' => $user?->only(['id', 'email'])
+                ]
+            ], 200);
+
+        } catch(\Illuminate\Database\QueryException $ex) {
+            return response()->json([
+                'success' => false,
+                'message' => 'database_error',
+                'exception' => $ex->getMessage()
+            ], 500);
+        }
     }
 
     /**
@@ -43,11 +93,9 @@ class UsersController extends Controller
             $limit = $request->has('limit') ? $request->limit : 10;;
 
             $query = User::with(['roles', 'userDetail'])
-                         ->withTrashed()
                          ->whereHas('roles', function ($query) {
                             $query->where('name', 'SuperAdmin')
-                                ->orWhere('name', 'Administrator')
-                                ->orWhere('name', 'Operator');
+                                ->orWhere('name', 'Administrator');
                          })
                          ->applyFilters(
                             $request->only([
@@ -156,16 +204,16 @@ class UsersController extends Controller
 
             $user = User::with('roles', 'userDetail')->find($id);
 
-            $oldValues = $user->only(['name', 'last_name', 'email']);
-            $oldValues['personal_address'] = $user->userDetail->personal_address ?? null;
-            $oldValues['personal_phone'] = $user->userDetail->personal_phone ?? null;
-        
             if (!$user)
                 return response()->json([
                     'success' => false,
                     'feedback' => 'not_found',
                     'message' => 'Användaren hittades inte'
                 ], 404);
+            
+            $oldValues = $user->only(['name', 'last_name', 'email']);
+            $oldValues['personal_address'] = $user->userDetail->personal_address ?? null;
+            $oldValues['personal_phone'] = $user->userDetail->personal_phone ?? null;
 
             $user->updateUser($request, $user); 
 
@@ -211,10 +259,6 @@ class UsersController extends Controller
 
             $user = User::with('roles', 'userDetail')->find($id);
 
-            $oldValues = $user->only(['name', 'last_name', 'email']);
-            $oldValues['personal_address'] = $user->userDetail->personal_address ?? null;
-            $oldValues['personal_phone'] = $user->userDetail->personal_phone ?? null;
-        
             if (!$user)
                 return response()->json([
                     'success' => false,
@@ -222,6 +266,12 @@ class UsersController extends Controller
                     'message' => 'Användaren hittades inte'
                 ], 404);
             
+            $oldValues = $user->only(['name', 'last_name', 'email']);
+            $oldValues['personal_address'] = $user->userDetail->personal_address ?? null;
+            $oldValues['personal_phone'] = $user->userDetail->personal_phone ?? null;
+
+            event(new ForceLogoutUserEvent($user->id));
+
             $user->deleteUser($id);
 
             SupplierActivity::createActivity([
@@ -263,16 +313,19 @@ class UsersController extends Controller
     {
         try {
 
-            $user = User::onlyTrashed()->where('id', $id)->first();
-        
+            $user = $this->deletedAdministrators()->where('id', $id)->first();
+
             if (!$user)
                 return response()->json([
                     'success' => false,
                     'feedback' => 'not_found',
                     'message' => 'Användaren hittades inte'
                 ], 404);
-            
+
             $user->activateUser($id);
+
+            // Closes the trash entry, otherwise it would show up twice after a new deletion
+            SupplierActivity::markDeletionAsRestored(['users_admin'], $user->id);
 
             SupplierActivity::createActivity([
                 'entity_id' => $user->id,

@@ -335,7 +335,10 @@ class ClientController extends Controller
                     'feedback' => 'client_has_open_items_pending',
                     'message' => 'Kunden kan inte raderas'
                 ], 400);
-            
+
+            // Read before deleting, which sets the client as inactive
+            $previousStateId = $client->state_id;
+
             $client->deleteClient($id);
 
             $fields = [
@@ -355,6 +358,7 @@ class ClientController extends Controller
                 'icon' => 'custom-clients',
                 'metadata' => json_encode([
                     'client_id' => $client->id,
+                    'previous_state_id' => $previousStateId,
                     'old_values' => $oldValues
                 ])
             ]);

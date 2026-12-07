@@ -83,9 +83,9 @@ class InvoiceController extends Controller
                 'entity_id' => $invoice->id,
                 'entity_type' => 'invoices',
                 'action_type' => 'create_invoice',
-                'title' => 'Faktura #'.$invoice->id.' '.$invoice->name.' tillagd',
-                'description' => 'En ny faktura har lagts till.',
-                'icon' => 'custom-attribut',
+                'title' => 'Attribut #'.$invoice->id.' '.$invoice->name.' tillagd',
+                'description' => 'En ny attribut har lagts till.',
+                'icon' => 'custom-facture',
                 'route' => null, //'/dashboard/admin/invoices/'.$invoice->id,
                 'metadata' => json_encode([
                     'invoice_id' => $invoice->id,
@@ -166,9 +166,9 @@ class InvoiceController extends Controller
                 'entity_id' => $invoice->id,
                 'entity_type' => 'invoices',
                 'action_type' => 'update_invoice',
-                'title' => 'Faktura #'.$invoice->id.' '.$invoice->name.' uppdaterad',
-                'description' => 'En faktura har uppdaterats.',
-                'icon' => 'custom-attribut',
+                'title' => 'Attribut #'.$invoice->id.' '.$invoice->name.' uppdaterad',
+                'description' => 'En attribut har uppdaterats.',
+                'icon' => 'custom-facture',
                 'route' => null, //'/dashboard/admin/invoices/'.$invoice->id,
                 'metadata' => json_encode([
                     'invoice_id' => $invoice->id,
@@ -210,7 +210,10 @@ class InvoiceController extends Controller
                     'feedback' => 'not_found',
                     'message' => 'Fakturan hittades inte'
                 ], 404);
-            
+
+            if ($blocked = $this->inUseResponse($invoice, 'Attributet kan inte tas bort.'))
+                return $blocked;
+
             $oldValues = $invoice->only(['name', 'description', 'type_id']);
 
             $invoice->deleteInvoice($id);
@@ -219,9 +222,9 @@ class InvoiceController extends Controller
                 'entity_id' => $invoice->id,
                 'entity_type' => 'invoices',
                 'action_type' => 'delete_invoice',
-                'title' => 'Faktura #'.$invoice->id.' '.$invoice->name.' borttagen',
-                'description' => 'Fakturan har tagits bort.',
-                'icon' => 'custom-attribut',
+                'title' => 'Attribut #'.$invoice->id.' '.$invoice->name.' borttagen',
+                'description' => 'Attribut har tagits bort.',
+                'icon' => 'custom-facture',
                 'route' => null, //'/dashboard/admin/invoices/'.$invoice->id,
                 'metadata' => json_encode([
                     'invoice_id' => $invoice->id,

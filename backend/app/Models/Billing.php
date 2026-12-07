@@ -34,6 +34,16 @@ class Billing extends Model
 
     protected $guarded = [];
 
+    protected static function booted(): void
+    {
+        // The file is only removed when the record leaves the trash for good
+        static::forceDeleted(function (self $billing) {
+            if ($billing->file) {
+                deleteFile($billing->file);
+            }
+        });
+    }
+
     /**** Relationship ****/
     public function user() {
         return $this->belongsTo(User::class, 'user_id', 'id')->withTrashed();
@@ -779,9 +789,6 @@ class Billing extends Model
         foreach ($ids as $id) {
             $billing = self::find($id);
             $billing->delete();
-
-            if($billing->file)
-                deleteFile($billing->file);
         }
     }
 

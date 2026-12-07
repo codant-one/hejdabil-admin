@@ -1,17 +1,18 @@
 <script setup>
 
-import { ref, toRaw } from "vue";
+import { ref } from "vue";
 import { useDisplay } from "vuetify";
 import { themeConfig } from '@themeConfig'
 import { useTypesStores } from '@/stores/useTypes'
 import { useInvoicesStores } from '@/stores/useInvoices'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
-import html2pdf from 'html2pdf.js';
 import { excelParser } from '@/plugins/csv/excelParser'
 import AddNewInvoiceDrawer from './AddNewInvoiceDrawer.vue' 
 import AddNewInvoiceMobile from './AddNewInvoiceMobile.vue' 
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
+import InUseDialog from "@/components/dialogs/InUseDialog.vue";
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
+import html2pdf from 'html2pdf.js';
 
 const { width: windowWidth } = useWindowSize();
 
@@ -29,6 +30,8 @@ const totalInvoices = ref(0)
 const isRequestOngoing = ref(true)
 const isAddNewInvoiceDrawerVisible = ref(false)
 const isConfirmDeleteDialogVisible = ref(false)
+const isInUseDialogVisible = ref(false)
+const inUseBy = ref('')
 const isDialogOpen = ref(false)
 const isInvoiceFormEdited = ref(false);
 const isConfirmLeaveVisible = ref(false);
@@ -147,8 +150,17 @@ const showDeleteDialog = invoiceData => {
 
 const removeInvoice = async () => {
   isConfirmDeleteDialogVisible.value = false
+  // A refused deletion rejects with the response body, which carries the reason
   let res = await invoicesStores.deleteInvoice(selectedInvoice.value.id)
+    .catch(error => ({ data: error }))
   selectedInvoice.value = {}
+
+  if (res.data.feedback === 'has_dependencies') {
+    inUseBy.value = res.data.data.used_by
+    isInUseDialogVisible.value = true
+
+    return true
+  }
 
   advisor.value = {
     type: res.data.success ? 'success' : 'error',
@@ -498,7 +510,7 @@ onBeforeUnmount(() => {
         ]"
       >
         <div class="align-center font-blauer">
-          <h2>Fakturor</h2>
+          <h2>Fakturor <span v-if="hasLoaded">({{ totalInvoices }})</span></h2>
         </div>
 
         <VSpacer :class="windowWidth < 1024 ? 'd-none' : 'd-flex'"/>
@@ -782,6 +794,13 @@ onBeforeUnmount(() => {
         </VCardText>
       </VCard>
     </VDialog>
+
+    <!-- 👉 Record in use -->
+    <InUseDialog
+      v-model:is-dialog-visible="isInUseDialogVisible"
+      title="Attributet kan inte tas bort"
+      :used-by="inUseBy"
+    />
 
     <!-- 👉 Confirm Delete -->
     <VDialog

@@ -2464,7 +2464,7 @@ onBeforeUnmount(() => {
             <VListItemTitle>Markera som betald</VListItemTitle>
           </VListItem>
           <VListItem
-            v-if="$can('edit', 'billings') && selectedBillingForAction.state_id === 7 && selectedBillingForAction.is_credit === 0"\
+            v-if="$can('edit', 'billings') && selectedBillingForAction.state_id === 7 && selectedBillingForAction.is_credit === 0"
             @click="updateBilling(selectedBillingForAction); isMobileActionDialogVisible = false;"
           >
             <template #prepend>
@@ -2850,7 +2850,6 @@ onBeforeUnmount(() => {
       :scrollable="windowWidth >= 1024"
       :class="windowWidth >= 1024 ? 'action-dialog' : 'action-dialog dialog-fullscreen'"
       :transition="windowWidth < 1024 ? 'dialog-bottom-transition' : undefined"
-      :content-class="windowWidth < 1024 ? 'dialog-bottom-full-width' : undefined"
     >
       <!-- Dialog close btn -->
       <VBtn
@@ -2862,11 +2861,13 @@ onBeforeUnmount(() => {
       </VBtn>
 
       <VCard :class="windowWidth < 1024 ? 'h-100 d-flex flex-column' : ''">
-        <VCardText class="dialog-title-box">
+        <VCardText class="dialog-title-box" :class="windowWidth < 1024 ? 'mb-2 pb-2 flex-0' : ''">
           <div class="dialog-title">
             Signaturprocess
           </div>
         </VCardText>
+
+        <VDivider :class="windowWidth < 1024 ? '' : 'd-none'"/>
         
         <VCardText class="tracker-body">
           <div class="snake-timeline">

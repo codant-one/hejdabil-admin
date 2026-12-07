@@ -1995,8 +1995,8 @@ onBeforeUnmount(() => {
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att permanent radera <strong>"{{ selectedDocument.title }}"</strong>. All
-          associerad data kommer att försvinna och åtgärden kan inte ångras.
+          Du är på väg att flytta <strong>"{{ selectedDocument.title }}"</strong> till papperskorgen. 
+          Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
@@ -2264,7 +2264,6 @@ onBeforeUnmount(() => {
       :scrollable="windowWidth >= 1024"
       :class="windowWidth >= 1024 ? 'action-dialog' : 'action-dialog dialog-fullscreen'"
       :transition="windowWidth < 1024 ? 'dialog-bottom-transition' : undefined"
-      :content-class="windowWidth < 1024 ? 'dialog-bottom-full-width' : undefined"
     >
       <!-- Dialog close btn -->
       <VBtn
@@ -2286,7 +2285,7 @@ onBeforeUnmount(() => {
           <VCardText 
             class="dialog-title-box"
             :style="windowWidth < 1024 ? 'gap: 8px !important;' : ''"
-            :class="windowWidth < 1024 ? 'pb-0 d-flex flex-column flex-0' : ''">
+            :class="windowWidth < 1024 ? 'pb-2 d-flex flex-column flex-0' : ''">
             <VIcon size="32" icon="custom-sent" class="action-icon" />
             <div class="dialog-title">
               Skicka signeringsförfrågan
@@ -2503,7 +2502,6 @@ onBeforeUnmount(() => {
       :scrollable="windowWidth >= 1024"
       :class="windowWidth >= 1024 ? 'action-dialog' : 'action-dialog dialog-fullscreen'"
       :transition="windowWidth < 1024 ? 'dialog-bottom-transition' : undefined"
-      :content-class="windowWidth < 1024 ? 'dialog-bottom-full-width' : undefined"
     >
       <!-- Dialog close btn -->
       <VBtn
@@ -2515,11 +2513,13 @@ onBeforeUnmount(() => {
       </VBtn>
 
       <VCard :class="windowWidth < 1024 ? 'h-100 d-flex flex-column' : ''">
-        <VCardText class="dialog-title-box">
+        <VCardText class="dialog-title-box" :class="windowWidth < 1024 ? 'mb-2 pb-2 flex-0' : ''">
           <div class="dialog-title">
             Signaturprocess
           </div>
         </VCardText>
+
+        <VDivider :class="windowWidth < 1024 ? '' : 'd-none'"/>
         
         <VCardText class="tracker-body">
           <div class="snake-timeline">
@@ -2967,7 +2967,7 @@ onBeforeUnmount(() => {
   .placement-modal-card {
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    height: 100%;
     overflow: hidden;
     background: linear-gradient(90deg, #D8FFE4 0%, #C6FFEB 50%, #C0FEFF 100%);
   }
@@ -2980,6 +2980,7 @@ onBeforeUnmount(() => {
 
   .placement-content {
     flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -2988,6 +2989,7 @@ onBeforeUnmount(() => {
 
   .placement-body {
     flex: 1;
+    min-height: 0;
     display: flex;
     overflow: hidden;
     padding: 24px;
@@ -2995,10 +2997,13 @@ onBeforeUnmount(() => {
 
   .placement-viewer {
     flex: 1;
+    min-height: 0;
     min-width: 0;
     display: flex;
     flex-direction: column;
     overflow: auto;
+    overscroll-behavior: none;
+    -webkit-overflow-scrolling: touch;
 
     /* Custom scrollbar */
     &::-webkit-scrollbar {

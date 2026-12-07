@@ -144,6 +144,11 @@ watch(
 
 const isColVisible = (id) => visibleColumns.value.includes(id)
 
+const payoutDetailRoute = payoutId => ({
+  name: 'dashboard-admin-payouts',
+  query: { payout_id: payoutId },
+})
+
 const selectAllColumns = () => {
   visibleColumns.value = availableColumnOptions.value.map(o => o.id)
 }
@@ -764,7 +769,7 @@ const downloadSelectedZip = async () => {
     const link = document.createElement('a')
 
     link.href = zipUrl
-    link.download = 'agreements.zip'
+    link.download = 'avtal.zip'
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -2006,6 +2011,15 @@ onBeforeUnmount(() => {
                     </template>
                     <VListItemTitle>Spårare</VListItemTitle>
                   </VListItem>
+                  <VListItem
+                    v-if="agreement.payout_id && $can('view', 'payouts')"
+                    :to="payoutDetailRoute(agreement.payout_id)"
+                  >
+                    <template #prepend>
+                      <VIcon icon="custom-swish" size="24" class="mr-2" />
+                    </template>
+                    <VListItemTitle>Visa Swish</VListItemTitle>
+                  </VListItem>
                   <VListItem 
                     v-if="$can('edit','agreements') && (agreement.token?.signature_status === 'created' || agreement.token?.signature_status === 'cancelled')"
                     @click="openStaticSignatureDialog(agreement)">
@@ -2600,7 +2614,7 @@ onBeforeUnmount(() => {
           </VToolbarItems>
         </VToolbar>
         
-        <VCardText class="pa-0 d-flex justify-center align-center" style="background-color: #525659; height: calc(100vh - 64px);">
+        <VCardText class="pa-0 d-flex justify-center align-center" style="background-color: #525659;">
           <VProgressCircular
             v-if="isLoadingPlacementPdf"
             indeterminate
@@ -2863,6 +2877,16 @@ onBeforeUnmount(() => {
     >
       <VCard>
         <VList>
+          <VListItem
+            v-if="selectedAgreementForAction.payout_id && $can('view', 'payouts')"
+            :to="payoutDetailRoute(selectedAgreementForAction.payout_id)"
+            @click="isMobileActionDialogVisible = false"
+          >
+            <template #prepend>
+              <VIcon icon="custom-swish" size="24" class="mr-2" />
+            </template>
+            <VListItemTitle>Visa Swish</VListItemTitle>
+          </VListItem>
           <VListItem 
             v-if="$can('edit','agreements') && (selectedAgreementForAction.token?.signature_status === 'created' || selectedAgreementForAction.token?.signature_status === 'cancelled')" 
             @click="openStaticSignatureDialog(selectedAgreementForAction); isMobileActionDialogVisible = false;">
@@ -2935,7 +2959,6 @@ onBeforeUnmount(() => {
       :scrollable="windowWidth >= 1024"
       :class="windowWidth >= 1024 ? 'action-dialog' : 'action-dialog dialog-fullscreen'"
       :transition="windowWidth < 1024 ? 'dialog-bottom-transition' : undefined"
-      :content-class="windowWidth < 1024 ? 'dialog-bottom-full-width' : undefined"
     >
       <!-- Dialog close btn -->
       <VBtn
@@ -2947,11 +2970,13 @@ onBeforeUnmount(() => {
       </VBtn>
 
       <VCard :class="windowWidth < 1024 ? 'h-100 d-flex flex-column' : ''">
-        <VCardText class="dialog-title-box">
+        <VCardText class="dialog-title-box" :class="windowWidth < 1024 ? 'mb-2 pb-2 flex-0' : ''">
           <div class="dialog-title">
             Signaturprocess
           </div>
         </VCardText>
+
+        <VDivider :class="windowWidth < 1024 ? '' : 'd-none'"/>
         
         <VCardText class="tracker-body">
           <div class="snake-timeline">

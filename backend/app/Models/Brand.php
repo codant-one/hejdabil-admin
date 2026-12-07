@@ -4,13 +4,29 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Brand extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $guarded = [];
-    
+
+    protected static function booted(): void
+    {
+        // The foreign key restricts the deletion, so the trashed models have to be purged first
+        static::forceDeleting(function (self $brand) {
+            $brand->models()->onlyTrashed()->get()->each->forceDelete();
+        });
+
+        // The logo is only removed when the record leaves the trash for good
+        static::forceDeleted(function (self $brand) {
+            if ($brand->logo) {
+                deleteFile($brand->logo);
+            }
+        });
+    }
+
     /**** Relationship ****/
     public function models(){
         return $this->hasMany(CarModel::class, 'brand_id', 'id');
@@ -76,10 +92,19 @@ class Brand extends Model
     public static function deleteBrands($ids) {
         foreach ($ids as $id) {
             $brand = self::find($id);
-            $brand->delete();
 
-            if($brand->logo)
-                deleteFile($brand->logo);
+            // One by one so the model events clear the cache
+            $brand->models()->get()->each->delete();
+            $brand->delete();
         }
+    }
+
+    // Called when restoring from the trash: bring back the models deleted with the brand
+    public static function restoreItem($id, $metadata) {
+        CarModel::onlyTrashed()
+            ->where('brand_id', $id)
+            ->whereIn('id', $metadata->model_ids ?? [])
+            ->get()
+            ->each->restore();
     }
 }

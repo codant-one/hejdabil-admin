@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Carbon;
 
@@ -13,7 +14,7 @@ use App\Models\Config;
 
 class Payout extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $guarded = [];
     protected $appends = ['image_url'];
@@ -29,6 +30,10 @@ class Payout extends Model
 
     public function supplier() {
         return $this->belongsTo(Supplier::class, 'supplier_id', 'id');
+    }
+
+    public function purchaseAgreement() {
+        return $this->hasOne(Agreement::class, 'payout_id', 'id')->where('agreement_type_id', 2);
     }
 
     /**** Scopes ****/
@@ -52,12 +57,12 @@ class Payout extends Model
     public function scopeApplyFilters($query, array $filters) {
         $filters = collect($filters);
 
-        if ($filters->get('supplier_id') !== null) {
-            $query->where('supplier_id', $filters->get('supplier_id'));
-        } else if(Auth::check() && Auth::user()->getRoleNames()[0] === 'Supplier') {
+        if (Auth::check() && Auth::user()->getRoleNames()[0] === 'Supplier') {
             $query->where('supplier_id', Auth::user()->supplier->id);
         } else if(Auth::check() && Auth::user()->getRoleNames()[0] === 'User') {
             $query->where('supplier_id', Auth::user()->supplier->boss_id);
+        } else if ($filters->get('supplier_id') !== null) {
+            $query->where('supplier_id', $filters->get('supplier_id'));
         }
 
         if ($filters->get('search')) {
@@ -278,4 +283,3 @@ class Payout extends Model
         return null;
     }
 }
-

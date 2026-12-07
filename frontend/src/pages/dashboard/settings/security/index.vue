@@ -6,11 +6,13 @@ import { useProfileStores } from '@/stores/useProfile'
 import { useAuthStores } from '@/stores/useAuth'
 import { useConfigsStores } from '@/stores/useConfigs'
 import { useSuppliersStores } from '@/stores/useSuppliers'
+import { usePushNotifications } from '@/composables/usePushNotifications'
 import AddAuthenticatorAppDialog from "@/components/dialogs/AddAuthenticatorAppDialog.vue";
 import QRCode from 'qrcode-generator';
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
 import InlineBanner from '@/components/common/InlineBanner.vue'
 import BiometricLoginSwitch from '@/components/common/BiometricLoginSwitch.vue'
+import DeviceNotificationsSwitch from '@/components/common/DeviceNotificationsSwitch.vue'
 
 const { width: windowWidth } = useWindowSize()
 const sectionEl = ref(null)
@@ -18,6 +20,7 @@ const profileStores = useProfileStores()
 const authStores = useAuthStores()
 const configsStores = useConfigsStores()
 const suppliersStores = useSuppliersStores()
+const { removeListeners, clearPendingRoute } = usePushNotifications()
 
 const refVForm = ref()
 const supplierData = ref(null)
@@ -477,6 +480,8 @@ const confirmAccountDeletion = async () => {
       cancellation_reason: cancellationReason,
       cancellation_feedback: cancellationFeedbackText,
     })
+    await removeListeners()
+    await clearPendingRoute()
     await syncUserDataAfterDeletionRequest(response)
 
     closeDeleteVerification()
@@ -752,6 +757,7 @@ onBeforeUnmount(() => {
         </VCardText>
 
         <BiometricLoginSwitch />
+        <DeviceNotificationsSwitch />
 
         <div v-if="supplierData">
           <VCardText class="card-delete-account" v-if="role === 'Supplier' && supplierData?.deletion_scheduled_at === null">
@@ -810,7 +816,6 @@ onBeforeUnmount(() => {
           :scrollable="windowWidth >= 1024"
           :class="windowWidth >= 1024 ? 'action-dialog' : 'action-dialog dialog-fullscreen'"
           :transition="windowWidth < 1024 ? 'dialog-bottom-transition' : undefined"
-          :content-class="windowWidth < 1024 ? 'dialog-bottom-full-width' : undefined"
           width="560"
         >
           <VBtn
@@ -824,6 +829,7 @@ onBeforeUnmount(() => {
           <VCard :class="windowWidth < 1024 ? 'h-100 d-flex flex-column' : ''">
             <VCardText 
                 class="dialog-title-box flex-row"
+                :class="windowWidth < 1024 ? 'mb-2 pb-2 flex-0' : ''"
                 :style="windowWidth < 1024 ? '' : 'overflow-y: hidden;'"
             >
               <div class="dialog-title">
@@ -831,8 +837,11 @@ onBeforeUnmount(() => {
               </div>
             </VCardText>
 
+            <VDivider :class="windowWidth < 1024 ? '' : 'd-none'"/>
+
             <VCardText 
-              class="dialog-text d-flex flex-column gap-4 card-form"
+              class="d-flex flex-column gap-4 card-form"
+              :class="windowWidth < 1024 ? '' : 'dialog-text'"
               :style="windowWidth < 1024 ? 'overflow-y: auto; overflow-x: hidden;' : 'overflow-y: auto;'"
             >
 
@@ -901,7 +910,6 @@ onBeforeUnmount(() => {
           :scrollable="windowWidth >= 1024"
           :class="windowWidth >= 1024 ? 'action-dialog' : 'action-dialog dialog-fullscreen'"
           :transition="windowWidth < 1024 ? 'dialog-bottom-transition' : undefined"
-          :content-class="windowWidth < 1024 ? 'dialog-bottom-full-width' : undefined"
         >
           <VBtn icon class="btn-white close-btn" @click="closeDeleteVerification">
             <VIcon size="16" icon="custom-close" />

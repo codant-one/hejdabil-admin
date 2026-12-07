@@ -47,22 +47,38 @@ class SupplierActivity extends Model
         });
     }
 
+    public function scopeWhereSearchActionDeleted($query, $search) {
+        $query->where(function ($q) use ($search) {
+            $q->where('entity_type', 'LIKE', '%' . $search . '%')
+              ->orWhere('title', 'LIKE', '%' . $search . '%')
+              ->orWhere('metadata', 'LIKE', '%' . $search . '%')
+              ->orWhereHas('user', function ($uq) use ($search) {
+                $uq->where(function ($inner) use ($search) {
+                    $inner->where('name', 'LIKE', '%' . $search . '%')
+                         ->orWhere('last_name', 'LIKE', '%' . $search . '%')
+                         ->orWhere('email', 'LIKE', '%' . $search . '%')
+                         ->orWhereRaw("CONCAT(name, ' ', last_name) LIKE ?", ['%' . $search . '%']);
+                });
+            });
+        });
+    }
+
     public function scopeWhereOrder($query, $orderByField, $orderBy) {
         $query->orderByRaw('(IFNULL('. $orderByField .', id)) '. $orderBy);
     }
 
-    public function scopeApplyFilters($query, array $filters) {
+    public function scopeApplyFilters($query, array $filters, bool $filterSupplier = true) {
         $filters = collect($filters);
 
-        if ($filters->get('supplier_id') !== null) {
-            $query->where('supplier_id', $filters->get('supplier_id'));
-        } else if(Auth::check() && Auth::user()->getRoleNames()[0] === 'Supplier') {
-            $query->where('supplier_id', Auth::user()->supplier->id);
-        } else if(Auth::check() && Auth::user()->getRoleNames()[0] === 'User') {
-            $query->where('supplier_id', Auth::user()->supplier->boss_id);
-        } //else {
-        //     $query->where('supplier_id', null);
-        // }
+        if ($filterSupplier) {
+            if ($filters->get('supplier_id') !== null) {
+                $query->where('supplier_id', $filters->get('supplier_id'));
+            } else if(Auth::check() && Auth::user()->getRoleNames()[0] === 'Supplier') {
+                $query->where('supplier_id', Auth::user()->supplier->id);
+            } else if(Auth::check() && Auth::user()->getRoleNames()[0] === 'User') {
+                $query->where('supplier_id', Auth::user()->supplier->boss_id);
+            }
+        }
 
         if ($filters->get('user_id') !== null) {
             $query->where('user_id', $filters->get('user_id'));
@@ -70,10 +86,15 @@ class SupplierActivity extends Model
 
         if ($filters->get('module') !== null) {
             $query->where('entity_type', $filters->get('module'));
+            // $query->where('entity_type', 'LIKE', '%' . $filters->get('module') . '%');
         }
 
         if ($filters->get('search')) {
-             $query->whereSearch($filters->get('search'));
+            if ($filters->get('action') !== 'delete') {
+                $query->whereSearch($filters->get('search'));
+            } else {
+                $query->whereSearchActionDeleted($filters->get('search'));
+            }
         }
 
         if ($filters->get('date_from') && $filters->get('date_to')) {
@@ -125,6 +146,25 @@ class SupplierActivity extends Model
         ]);
         
         return $activity;
+    }
+
+    /**
+     * For records restored without using their own trash entry: closes their pending
+     * delete activities and returns the metadata of the latest one.
+     */
+    public static function markDeletionAsRestored(array $entityTypes, $entityId): ?object {
+        $deletions = self::whereIn('entity_type', $entityTypes)
+            ->where('entity_id', $entityId)
+            ->where('action_type', 'LIKE', 'delete%')
+            ->where('state_id', 2)
+            ->latest('id')
+            ->get();
+
+        foreach ($deletions as $deletion) {
+            $deletion->update(['state_id' => 1]);
+        }
+
+        return json_decode($deletions->first()?->metadata ?? 'null');
     }
 
     public static function deleteActivity($id) {

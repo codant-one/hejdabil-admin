@@ -48,6 +48,7 @@ use App\Models\UserDetails;
 use App\Models\Config;
 use App\Models\Notification;
 use App\Models\Setting;
+use App\Models\Payout;
 
 class AgreementController extends Controller
 {
@@ -149,7 +150,49 @@ class AgreementController extends Controller
         try {
 
             return DB::transaction(function () use ($request) {
+                $payout = null;
+                if ($request->filled('payout_id')) {
+                    $user = $request->user();
+                    $supplierId = match ($user->getRoleNames()->first()) {
+                        'Supplier' => $user->supplier->id,
+                        'User' => $user->supplier->boss_id,
+                        default => null,
+                    };
+
+                    $payout = (int) $request->agreement_type_id === 2
+                        ? Payout::where('supplier_id', $supplierId)
+                            ->where('payout_state_id', 4)
+                            ->lockForUpdate()
+                            ->find($request->payout_id)
+                        : null;
+
+                    if (!$payout) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Endast en slutförd Swish-betalning kan kopplas till ett inköpsavtal.',
+                        ], 422);
+                    }
+
+                    if ($payout->purchaseAgreement()->withTrashed()->exists()) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Swish-betalningen har redan ett inköpsavtal.',
+                        ], 409);
+                    }
+
+                    $request->merge(['supplier_id' => $supplierId]);
+                }
+
                 $agreement = Agreement::createAgreement($request);
+
+                if ($payout) {
+                    $agreement->payout()->associate($payout);
+                    $agreement->save();
+
+                    $vehicle = Vehicle::findOrFail($request->vehicle_id);
+                    $vehicle->payout()->associate($payout);
+                    $vehicle->save();
+                }
 
                 // Create initial token with 'created' status when document is created
                 $signingToken = Str::uuid()->toString();
@@ -409,11 +452,18 @@ class AgreementController extends Controller
             };
 
             $vehicles = 
-                Vehicle::with(['model.brand'])
-                       ->where([
-                            ['supplier_id', $supplier_id], 
-                            ['state_id', 10]
-                       ])->get();
+                // client_sale is vehicle_clients type 1 and client_purchase is type 2
+                Vehicle::with(['model.brand', 'client_sale', 'client_purchase'])
+                       ->where('supplier_id', $supplier_id)
+                       // Agreement type 1 only lists vehicles in state 12 without a sale agreement
+                       ->when((int) $agreement_type_id === 1, function ($query) {
+                           return $query->whereNull('agreement_sale_id');
+                       })
+                       // Agreement type 2 only lists vehicles in state 10 without a purchase agreement
+                       ->when((int) $agreement_type_id === 2, function ($query) {
+                           return $query->whereNull('agreement_purchase_id');
+                       })
+                       ->get();
 
             return response()->json([
                 'success' => true,

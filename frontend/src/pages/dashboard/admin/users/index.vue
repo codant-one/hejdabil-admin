@@ -6,25 +6,21 @@ import password from './password.vue'
 import edit from './edit.vue'
 import destroy from './destroy.vue'
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
-import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
 
 import { avatarText } from '@/@core/utils/formatters'
-
 import { useUsersStores } from '@/stores/useUsers'
 import { useRolesStores } from '@/stores/useRoles'
-
-import { ref, toRaw } from "vue";
+import { ref } from "vue";
 import { useDisplay } from "vuetify";
 import { themeConfig } from '@themeConfig'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
-import html2pdf from 'html2pdf.js';
 import { excelParser } from '@/plugins/csv/excelParser'
+import html2pdf from 'html2pdf.js';
 
 const { width: windowWidth } = useWindowSize();
 
 const usersStores = useUsersStores()
 const rolesStores = useRolesStores()
-const emitter = inject("emitter")
 
 const users = ref([])
 const searchQuery = ref('')
@@ -33,19 +29,14 @@ const currentPage = ref(1)
 const totalPages = ref(1)
 const totalUsers = ref(0)
 
-const selectedRows = ref([])
 const role_name = ref(null)
 
 const isUserDeleteDialog = ref(false)
 const isUserDetailDialog = ref(false)
 const isUserEditDialog = ref(false)
 const isUserPasswordDialog = ref(false)
-const isConfirmActiveDialogVisible = ref(false)
 const isMobileActionDialogVisible = ref(false);
-const isConfirmLeaveVisible = ref(false);
-const leaveContext = ref(null); // 'mobile' | 'route' | null
 const hasLoaded = ref(false);
-const state_id = ref(null)
 
 const selectedUser = ref({})
 const rolesList = ref([])
@@ -74,12 +65,6 @@ const readCachedCompany = () => {
 };
 
 const company = ref(readCachedCompany())
-
-const setCompany = (value) => {
-  const normalized = value && typeof value === 'object' ? { ...value } : {};
-  company.value = normalized;
-  localStorage.setItem(COMPANY_STORAGE_KEY, JSON.stringify(normalized));
-};
 
 const sectionEl = ref(null);
 
@@ -202,11 +187,6 @@ const showUserDeleteDialog = function(user){
   selectedUser.value = { ...user }
 }
 
-const showActivateDialog = supplierData => {
-  isConfirmActiveDialogVisible.value = true
-  selectedUser.value = { ...supplierData }
-}
-
 const updateRolName = (newRole) => {
   // Si ya está seleccionado, desmarcarlo (poner null)
   if (role_name.value === newRole) {
@@ -216,37 +196,6 @@ const updateRolName = (newRole) => {
   role_name.value = newRole;
   filtreraMobile.value = false;
 };
-
-const resolveStatus = deleted_at => {
-  if (deleted_at === null)
-    return { class: 'success' }
-  if (deleted_at !== null)
-    return { class: 'error' }
-}
-
-const activateUser = async () => {
-  isConfirmActiveDialogVisible.value = false
-  let res = await usersStores.activateUser(selectedUser.value.id)
-  selectedUser.value = {}
-
-  advisor.value = {
-    type: res.data.success ? 'success' : 'error',
-    message: res.data.success ? 'Användare aktiverad!' : res.data.message,
-    show: true
-  }
-
-  await fetchData()
-
-  setTimeout(() => {
-    advisor.value = {
-      type: '',
-      message: '',
-      show: false
-    }
-  }, 3000)
-
-  return true
-}
 
 const online = id =>{
 
@@ -319,8 +268,7 @@ const downloadPDF = async () => {
       last_name: element.last_name,
       email: element.email,
       roles: element.roles.map(e => e['name']).join(','),
-      phone: element.user_detail.personal_phone ?? '',
-      state: element.deleted_at === null ? 'Aktiv' : 'Inaktiv'
+      phone: element.user_detail.personal_phone ?? ''
     }))
 
     const { headerMarkup } = await buildPdfTopHeader({
@@ -340,7 +288,6 @@ const downloadPDF = async () => {
         <td style="width: 50%; padding: 0 8px; border-bottom: 1px solid #E7E7E7; text-align: center; vertical-align: middle;">${escapeHtml(item.email)}</td>
         <td style="width: 40%; padding: 0 8px; border-bottom: 1px solid #E7E7E7; text-align: center; vertical-align: middle;">${escapeHtml(item.roles)}</td>
         <td style="width: 40%; padding: 0 8px; border-bottom: 1px solid #E7E7E7; text-align: center; vertical-align: middle;">${escapeHtml(item.phone)}</td>
-        <td style="width: 40%; padding: 0 8px; border-bottom: 1px solid #E7E7E7; text-align: center; vertical-align: middle;">${escapeHtml(item.state)}</td>
       </tr>
     `
       })()}
@@ -362,8 +309,7 @@ const downloadPDF = async () => {
                       <td style="text-align: center; width: 50%; padding: 0 8px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">Namn</td>
                       <td style="text-align: center; width: 50%; padding: 0 8px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">E-post</td>
                       <td style="text-align: center; width: 40%; padding: 0 8px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">Roll</td>
-                      <td style="text-align: center; width: 40%; padding: 0 8px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">Telefon</td>
-                      <td style="text-align: center; width: 40%; padding: 0 8px; border-top-right-radius: 32px; border-bottom-right-radius: 32px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">Status</td>
+                      <td style="text-align: center; width: 40%; padding: 0 8px; border-top-right-radius: 32px; border-bottom-right-radius: 32px; background-color: #F6F6F6; font-weight: 400; vertical-align: middle;">Telefon</td>
                     </tr>
                   </thead>
                   <tbody>
@@ -382,7 +328,7 @@ const downloadPDF = async () => {
     await html2pdf()
       .set({
         margin: [12, 10, 12, 10],
-        filename: 'users.pdf',
+        filename: 'användare.pdf',
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true, backgroundColor: '#FFFFFF' },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
@@ -427,6 +373,23 @@ const downloadCSV = async () => {
   isRequestOngoing.value = false
 }
 
+function resizeSectionToRemainingViewport() {
+  const el = sectionEl.value;
+  if (!el) return;
+
+  const rect = el.getBoundingClientRect();
+  const remaining = Math.max(0, window.innerHeight - rect.top - 25);
+  el.style.minHeight = `${remaining}px`;
+}
+
+onMounted(() => {
+  resizeSectionToRemainingViewport();
+  window.addEventListener("resize", resizeSectionToRemainingViewport);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("resize", resizeSectionToRemainingViewport);
+});
 </script>
 
 <template>
@@ -453,7 +416,7 @@ const downloadCSV = async () => {
         ]"
       >
         <div class="align-center font-blauer">
-          <h2>Användare</h2>
+          <h2>Användare <span v-if="hasLoaded">({{ totalUsers }})</span></h2>
         </div>
 
         <VSpacer :class="windowWidth < 1024 ? 'd-none' : 'd-flex'"/>
@@ -575,9 +538,8 @@ const downloadCSV = async () => {
           <tr>
             <th scope="col"> #ID </th>
             <th scope="col"> Namn </th>
-            <th scope="col"> E-Post </th>
-            <th scope="col"> Roll </th>
-            <th scope="col"> Status </th>
+            <th scope="col"> E-post </th>
+            <th scope="col"> Roll </th>            
             <th scope="col"> Telefon </th>
             <th scope="col" v-if="$can('view', 'users') || $can('edit', 'users') || $can('delete','users')"> </th>
           </tr>
@@ -638,19 +600,11 @@ const downloadCSV = async () => {
               </ul>
             </td>
 
-            <td> 
-              <div
-                class="status-chip"
-                :class="`status-chip-${resolveStatus(user.deleted_at)?.class}`"
-              >
-                {{ user.deleted_at ? 'Inaktiv' : 'Aktiv' }}
-              </div>
-            </td>
-
             <!-- 👉 phone -->
-              <td>
+            <td>
               {{ user.user_detail?.personal_phone ?? '----' }}
             </td>
+
             <!-- 👉 Actions -->
             <td style="width: 3rem;">
               <VMenu>
@@ -669,7 +623,7 @@ const downloadCSV = async () => {
                     <VListItemTitle>Visa</VListItemTitle>
                   </VListItem>
                   <VListItem
-                      v-if="$can('edit', 'users') && user.deleted_at === null"
+                      v-if="$can('edit', 'users')"
                       @click="showUserPasswordDialog(user)">
                     <template #prepend>
                       <VIcon icon="custom-password-outlined" size="24" />
@@ -677,7 +631,7 @@ const downloadCSV = async () => {
                     <VListItemTitle>Ändra lösenord</VListItemTitle>
                   </VListItem>
                   <VListItem
-                      v-if="$can('edit', 'users') && user.deleted_at === null"
+                      v-if="$can('edit', 'users')"
                       @click="showUserEditDialog(user)">
                     <template #prepend>
                       <VIcon icon="custom-pencil" size="24" />
@@ -685,20 +639,12 @@ const downloadCSV = async () => {
                     <VListItemTitle>Redigera</VListItemTitle>
                   </VListItem>
                   <VListItem 
-                    v-if="$can('delete','users') && user.deleted_at === null"
+                    v-if="$can('delete','users')"
                     @click="showUserDeleteDialog(user)">
                     <template #prepend>
                       <VIcon icon="custom-waste" size="24" />
                     </template>
                     <VListItemTitle>Ta bort</VListItemTitle>
-                  </VListItem>
-                  <VListItem
-                    v-if="$can('delete','users') && user.deleted_at !== null"
-                    @click="showActivateDialog(user)">
-                    <template #prepend>
-                      <VIcon icon="custom-check-mark" size="24" />
-                    </template>
-                    <VListItemTitle>Aktivera</VListItemTitle>
                   </VListItem>
                 </VList>
               </VMenu>
@@ -714,12 +660,12 @@ const downloadCSV = async () => {
       >
         <VIcon
           :size="$vuetify.display.mdAndDown ? 80 : 120"
-          icon="custom-f-user"
+          icon="custom-f-check-user"
         />
         <div class="empty-state-content">
-          <div class="empty-state-title"> Inga användare har skapats ännu</div>
+          <div class="empty-state-title"> Inga administratörer har lagts till ännu</div>
           <div class="empty-state-text">
-            Här visas alla användare som du har skapat.
+            Här kan du lägga till och hantera administratörer som ska ha tillgång till Bilfloggs administrationspanel.
           </div>
         </div>
 
@@ -771,17 +717,6 @@ const downloadCSV = async () => {
             
             <VExpansionPanelText>
               <div class="mb-6">
-                <div class="expansion-panel-item-label">Status</div>
-                <div class="expansion-panel-item-value">
-                  <div
-                    class="status-chip"
-                    :class="`status-chip-${resolveStatus(user.deleted_at)?.class}`"
-                  >
-                    {{ user.deleted_at ? 'Inaktiv' : 'Aktiv' }}
-                  </div>
-                </div>
-              </div>
-              <div class="mb-6">
                 <div class="expansion-panel-item-label">E-post</div>
                 <div class="expansion-panel-item-value">
                     {{ user.email }}
@@ -800,7 +735,7 @@ const downloadCSV = async () => {
               <div class="mb-6">
                 <div class="expansion-panel-item-label">Telefon</div>
                 <div class="expansion-panel-item-value">
-                    {{ user.phone }}
+                    {{ user.user_detail?.personal_phone ?? '----' }}
                 </div>
               </div>
               
@@ -821,7 +756,7 @@ const downloadCSV = async () => {
       <!-- !SECTION -->
 
       <!-- SECTION Pagination -->
-       <VCardText
+      <VCardText
         v-if="users.length"
         :class="windowWidth < 1024 ? 'd-block' : 'd-flex'"
         class="align-center flex-wrap gap-4 pt-0 px-6"
@@ -872,47 +807,6 @@ const downloadCSV = async () => {
 
     </VCard>
 
-    <!-- 👉 Confirm activate user -->
-    <VDialog
-      v-model="isConfirmActiveDialogVisible"
-      persistent
-      class="action-dialog" >
-      <!-- Dialog close btn -->
-        
-      <VBtn
-        icon
-        class="btn-white close-btn"
-        @click="isConfirmActiveDialogVisible = !isConfirmActiveDialogVisible"
-      >
-        <VIcon size="16" icon="custom-close" />
-      </VBtn>
-
-      <!-- Dialog Content -->
-      <VCard>
-        <VCardText class="dialog-title-box">
-          <VIcon size="32" icon="custom-warning-outlined" class="action-icon" />
-          <div class="dialog-title">
-            Aktivera användare
-          </div>
-        </VCardText>
-
-        <VCardText class="dialog-text">
-          Är du säker att du vill aktivera användaren <strong>{{ selectedUser.name }} {{ selectedUser.last_name ?? '' }}</strong>?.
-        </VCardText>
-
-        <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
-          <VBtn
-            class="btn-light"
-            @click="isConfirmActiveDialogVisible = false">
-              Avbryt
-          </VBtn>
-          <VBtn class="btn-gradient" @click="activateUser">
-              Acceptera
-          </VBtn>
-        </VCardText>
-      </VCard>
-    </VDialog>
-
     <!-- 👉 Mobile Filter Dialog -->
     <VDialog
       v-model="filtreraMobile"
@@ -959,7 +853,7 @@ const downloadCSV = async () => {
             <VListItemTitle>Visa</VListItemTitle>
           </VListItem>
           <VListItem
-              v-if="$can('edit', 'users') && selectedUser.deleted_at === null"
+              v-if="$can('edit', 'users')"
               @click="showUserPasswordDialog(selectedUser); isMobileActionDialogVisible = false;">
             <template #prepend>
               <VIcon icon="custom-password-outlined" size="24" />
@@ -981,14 +875,6 @@ const downloadCSV = async () => {
               <VIcon icon="custom-waste" size="24" />
             </template>
             <VListItemTitle>Ta bort</VListItemTitle>
-          </VListItem>
-          <VListItem
-            v-if="$can('delete','users') && selectedUser.deleted_at !== null"
-            @click="showActivateDialog(selectedUser); isMobileActionDialogVisible = false;">
-            <template #prepend>
-              <VIcon icon="custom-check-mark" size="24" />
-            </template>
-            <VListItemTitle>Aktivera</VListItemTitle>
           </VListItem>
         </VList>
       </VCard>

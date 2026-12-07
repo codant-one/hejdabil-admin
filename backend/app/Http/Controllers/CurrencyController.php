@@ -212,8 +212,11 @@ class CurrencyController extends Controller
                     'message' => 'Valuta hittades inte'
                 ], 404);
 
+            if ($blocked = $this->inUseResponse($currency, 'Valutan kan inte tas bort.'))
+                return $blocked;
+
             $oldValues = $currency->only(['name', 'code', 'flag']);
-            
+
             $currency->deleteCurrency($id);
 
             SupplierActivity::createActivity([

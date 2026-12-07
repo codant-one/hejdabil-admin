@@ -30,7 +30,6 @@ class PlanController extends Controller
             $limit = $request->has('limit') ? $request->limit : 10;
 
             $plans = Plan::with(['state:id,name', 'featurePlans.feature:id,name'])
-                    ->withTrashed()
                     ->applyFilters(
                         $request->only([
                             'search',
@@ -75,9 +74,7 @@ class PlanController extends Controller
     {
         try {
 
-            $plan = Plan::with(['state:id,name'])
-                                ->withTrashed()
-                                ->find($id);
+            $plan = Plan::with(['state:id,name'])->find($id);
 
             if (!$plan)
                 return response()->json([
@@ -140,7 +137,7 @@ class PlanController extends Controller
     public function update(PlanRequest $request,  $id): JsonResponse
     {
         try {
-            $plan = Plan::withTrashed()->find($id);
+            $plan = Plan::find($id);
 
             if (!$plan) {
                 return response()->json([
@@ -209,6 +206,9 @@ class PlanController extends Controller
                     'message' => 'Planen hittades inte'
                 ], 404);
 
+            if ($blocked = $this->inUseResponse($plan, 'Planen kan inte tas bort.'))
+                return $blocked;
+
             $oldValues = $plan->only(['name', 'description', 'price_month', 'price_annual', 'state_id']);
 
             Plan::deletePlan($id);
@@ -247,18 +247,16 @@ class PlanController extends Controller
     {
         try {
 
-            $plan = Plan::withTrashed()->find($id);
-        
+            // Activating is not restoring: deleted plans only come back from the trash
+            $plan = Plan::find($id);
+
             if (!$plan)
                 return response()->json([
                     'success' => false,
                     'feedback' => 'not_found',
                     'message' => 'Planen hittades inte'
                 ], 404);
-            
-            if($plan->state_id === 1) {
-                $plan->deleted_at = null;    
-            }
+
             $plan->state_id = $plan->state_id === 1 ? 2 : 1;
             $plan->update();
 

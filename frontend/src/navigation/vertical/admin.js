@@ -14,6 +14,29 @@ export default [
             to: 'dashboard-admin-invoices', 
             action: 'view', 
             subject: 'invoices', 
+            icon: { icon: 'custom-facture' },
+          }
+        ]
+      },
+      { 
+        title: 'Hjälpcenter', 
+        icon: { icon: 'custom-help' },
+        action: 'view',
+        subject: 'help-categories',
+        children: [
+          { 
+            title: 'Kategorier', 
+            to: 'dashboard-admin-help-categories', 
+            action: 'view', 
+            subject: 'help-categories', 
+            icon: { icon: 'custom-help-center-category' }
+          },
+          { 
+            title: 'Videor', 
+            to: 'dashboard-admin-help-videos', 
+            action: 'view', 
+            subject: 'help-videos', 
+            icon: { icon: 'custom-help-center-video' }
           }
         ]
       },
@@ -34,9 +57,16 @@ export default [
       { 
         title: 'Planer', 
         icon: { icon: 'custom-cash' },
-        to: 'dashboard-admin-plans', 
+        to: 'dashboard-admin-plans',
         action: 'view',
         subject: 'plans'
+      },
+      {
+        title: 'Notifikationer',
+        icon: { icon: 'custom-alarm' },
+        to: 'dashboard-admin-notifications',
+        action: 'view',
+        subject: 'notifications'
       }
     ]
   },
@@ -44,7 +74,8 @@ export default [
     title: 'Hjälp',
     icon: { icon:'custom-help' },
     class: 'help-button',
+    to: 'dashboard-admin-help-center',
     action: 'view' , 
-    subject: 'dashboard'
+    subject: 'help-center'
   }
 ]

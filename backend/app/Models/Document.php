@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 
 use App\Models\User;;
@@ -14,9 +15,19 @@ use App\Models\Config;
 
 class Document extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        // The file is only removed when the record leaves the trash for good
+        static::forceDeleted(function (self $document) {
+            if ($document->file) {
+                \Storage::disk('public')->delete($document->file);
+            }
+        });
+    }
 
     /**** Relationships ****/
     public function token(): HasOne {
@@ -118,9 +129,6 @@ class Document extends Model
     {
         $document = self::find($id);
         if ($document) {
-            if ($document->file) {
-                \Storage::disk('public')->delete($document->file);
-            }
             $document->delete();
         }
     }
@@ -299,4 +307,3 @@ class Document extends Model
         return $document;
     }
 }
-

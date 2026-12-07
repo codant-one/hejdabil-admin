@@ -8,6 +8,7 @@ use App\Http\Controllers\Testing\TestingController;
 use App\Http\Controllers\Auth\{
     AuthController,
     DeviceTokenController,
+    PushTokenController,
     PasswordResetController
 };
 
@@ -39,6 +40,7 @@ use App\Http\Controllers\{
     DocumentController,
     PayoutController,
     NotificationController,
+    BroadcastNotificationController,
     CountryController,
     ReminderController,
     SettingController,
@@ -46,7 +48,10 @@ use App\Http\Controllers\{
     ActivitiesController,
     PlanController,
     SupplierInvoiceController,
-    AlertController
+    AlertController,
+    HelpCategoryController,
+    HelpVideoController,
+    HelpCenterController
 };
 
 use App\Http\Controllers\Services\{
@@ -94,6 +99,14 @@ Route::group([
     });
 });
 
+Route::middleware(['cors', 'jwt', 'throttle:api'])->group(function () {
+    Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount']);
+    Route::post('push-tokens', [PushTokenController::class, 'store']);
+    Route::delete('push-tokens', [PushTokenController::class, 'destroy']);
+    Route::patch('push-tokens/session', [PushTokenController::class, 'deactivateSession']);
+    Route::patch('push-tokens/preferences', [PushTokenController::class, 'updatePreferences']);
+});
+
 //Private Endpoints
 Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','throttle:crm_limit']], function(){
      
@@ -126,6 +139,10 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
     Route::apiResource('plans', PlanController::class);
     Route::apiResource('supplier-invoices', SupplierInvoiceController::class);
     Route::apiResource('alerts', AlertController::class);
+    Route::apiResource('plans', PlanController::class);
+    Route::apiResource('help-categories', HelpCategoryController::class);
+    Route::apiResource('help-videos', HelpVideoController::class);
+    Route::apiResource('help-center', HelpCenterController::class)->only(['index']);
 
     /* DASHBOARD */
     Route::group(['prefix' => 'dashboard'], function () {
@@ -148,6 +165,16 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
         Route::post('/clear-all', [NotificationController::class, 'clearAll'])->name('notifications.clearAll');
     });
 
+    /* ADMIN: CUSTOM NOTIFICATIONS (BROADCAST) */
+    Route::group(['prefix' => 'admin/notifications-broadcast'], function () {
+        Route::get('/', [BroadcastNotificationController::class, 'index'])->name('admin.notifications-broadcast.index');
+        Route::get('/roles', [BroadcastNotificationController::class, 'roles'])->name('admin.notifications-broadcast.roles');
+        Route::get('/users', [BroadcastNotificationController::class, 'users'])->name('admin.notifications-broadcast.users');
+        Route::post('/preview-count', [BroadcastNotificationController::class, 'previewCount'])->name('admin.notifications-broadcast.preview-count');
+        Route::post('/', [BroadcastNotificationController::class, 'store'])->name('admin.notifications-broadcast.store');
+        Route::delete('/{id}', [BroadcastNotificationController::class, 'destroy'])->whereNumber('id')->name('admin.notifications-broadcast.destroy');
+    });
+
     //Users
     Route::group(['prefix' => 'users'], function () {
         Route::get('user/online', [UsersController::class, 'getOnline']);
@@ -159,6 +186,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
         Route::post('update/company/logo', [UsersController::class, 'updateLogo']);
         Route::post('update/company/signature', [UsersController::class, 'updateSignature']);
         Route::get('/activate/{id}', [UsersController::class, 'activate']);
+        Route::post('inactive-user', [UsersController::class, 'inactiveUser']);
     });
 
     //Roles
@@ -265,6 +293,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
     Route::group(['prefix' => 'vehicles'], function () {
         Route::post('send', [VehicleController::class, 'send']);
         Route::post('findByRegNum', [VehicleController::class, 'findByRegNum']);
+        Route::post('validateRegNum', [VehicleController::class, 'validateRegNum'])->name('vehicles.validateRegNum');
         Route::get('cancel/{id}', [VehicleController::class, 'cancel']);
         Route::get('agreements/{id}', [VehicleController::class, 'getAgreements']);
     });
@@ -282,6 +311,24 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
     //Plans
     Route::group(['prefix' => 'plans'], function () {
         Route::get('/updateState/{id}', [PlanController::class, 'updateState']);
+    });
+
+    //Help categories
+    Route::group(['prefix' => 'help-categories'], function () {
+        Route::get('/updateState/{id}', [HelpCategoryController::class, 'updateState']);
+    });
+
+    //Help Videos
+    Route::group(['prefix' => 'help-videos'], function () {
+        Route::get('/updateState/{id}', [HelpVideoController::class, 'updateState']);
+    });
+
+    //Help Center
+    Route::group(['prefix' => 'help-center'], function () {
+        Route::get('/availability', [HelpCenterController::class, 'availability']);
+        Route::get('/categories', [HelpCenterController::class, 'categories']);
+        Route::get('/category/{label}', [HelpCenterController::class, 'category']);
+        Route::get('/video/{slug}', [HelpCenterController::class, 'video']);
     });
 
     //Agreement
@@ -331,6 +378,12 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
 
     //Messaging
     Route::get('sms-messages', [SmsMessageController::class, 'index']);
+
+    //Activities / Trash
+    Route::group(['prefix' => 'activities'], function () {
+        Route::post('trash/restore/{id}', [ActivitiesController::class, 'restoreItem'])->name('activities.trash.restore');
+        Route::delete('trash/empty', [ActivitiesController::class, 'emptyTrash'])->name('activities.trash.empty');
+    });
 });
 
 //Public Endpoints

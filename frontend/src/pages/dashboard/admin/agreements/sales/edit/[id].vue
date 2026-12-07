@@ -8,6 +8,7 @@ import { requiredValidator, yearValidator, emailValidator, phoneValidator, minLe
 import { useAgreementsStores } from '@/stores/useAgreements'
 import { useAuthStores } from '@/stores/useAuth'
 import { useCarInfoStores } from '@/stores/useCarInfo'
+import { useVehiclesStores } from '@/stores/useVehicles'
 import { useAppAbility } from '@/plugins/casl/useAppAbility'
 import { useConfigsStores } from '@/stores/useConfigs'
 import { useCompanyInfoStores } from '@/stores/useCompanyInfo'
@@ -46,6 +47,7 @@ const configsStores = useConfigsStores()
 const companyInfoStores = useCompanyInfoStores()
 const personInfoStores = usePersonInfoStores()
 const carInfoStores = useCarInfoStores()
+const vehiclesStores = useVehiclesStores()
 const emitter = inject("emitter")
 const route = useRoute()
 const isRequestOngoing = ref(false)
@@ -339,7 +341,7 @@ async function fetchData() {
     if(Number(route.params.id) && route.name === 'dashboard-admin-agreements-sales-edit-id') {
         isRequestOngoing.value = true
 
-        await agreementsStores.info()
+        await agreementsStores.info({ agreement_type_id: 1 })
 
         userData.value = JSON.parse(localStorage.getItem('user_data') || 'null')
         role.value = userData.value.roles[0].name
@@ -503,7 +505,7 @@ async function fetchData() {
         registration_fee.value = formatDecimal(agreement.value.registration_fee ?? 0)
         total_sale.value = agreement.value.total_sale
         payment_type.value = agreement.value.payment_type
-        payment_type_id.value = agreement.value.payment_type_id
+        payment_type_id.value = agreement.value.payment_type_id === null && agreement.value.payment_type !== null ? 0 : agreement.value.payment_type_id
         advance_id.value = agreement.value.advance_id
         payment_received.value = agreement.value.payment_received ? formatDecimal(agreement.value.payment_received) : null
         payment_method_forcash.value = agreement.value.payment_method_forcash
@@ -569,9 +571,63 @@ const startDateTimePickerConfig = computed(() => {
     return config
 })
 
+// Builds the autocomplete label: reg_num plus a suffix based on the vehicle state
+const getVehicleTitle = vehicle => {
+    const stateLabels = {
+        10: '(I Lager)',
+        12: '(Sålda Fordon)'
+    }
+    const label = stateLabels[vehicle.state_id]
+
+    return label ? `${vehicle.reg_num} ${label}` : vehicle.reg_num
+}
+
+// True while the client form holds data taken from the selected vehicle
+const isClientFromVehicle = ref(false)
+
+// Fills the client form with the vehicle_clients record of the selected vehicle
+const applyVehicleClient = async vehicleClient => {
+    if (!vehicleClient) {
+        // Only remove data that came from a previously selected vehicle
+        if (isClientFromVehicle.value) {
+            client_id.value = null
+            clearClient()
+        }
+
+        return
+    }
+
+    const resolvedCountryId = vehicleClient.client_type_id === 3
+        ? vehicleClient.country_id ?? defaultForeignCountryId
+        : vehicleClient.country_id
+
+    // The related client can be missing from the list, for example when it was deleted
+    const isListedClient = clients.value.some(item => item.id === vehicleClient.client_id)
+
+    client_id.value = isListedClient ? vehicleClient.client_id : null
+    client_type_id.value = vehicleClient.client_type_id
+    country_id.value = resolvedCountryId
+    fullname.value = vehicleClient.fullname
+    email.value = vehicleClient.email
+    organization_number.value = vehicleClient.organization_number
+    address.value = vehicleClient.address
+    street.value = vehicleClient.street
+    postal_code.value = vehicleClient.postal_code
+    isClientFromVehicle.value = true
+
+    // The country watchers clear the phone, so it is assigned after they run
+    await nextTick()
+
+    phone.value = normalizePhoneForInput(vehicleClient.phone ?? '', vehicleClient.client_type_id === 3 ? resolvedCountryId : null)
+    landline.value = normalizeLandlineForInput(vehicleClient.landline)
+}
+
 const selectVehicle = vehicle => {
     if (vehicle) {
         let _vehicle = vehicles.value.find(item => item.id === vehicle)
+
+        // Vehicles from the list have no agreement of this type, so they need no validation
+        validatedPlates[1] = _vehicle.reg_num
     
         selectBrand(_vehicle.model?.brand.id)
 
@@ -599,6 +655,14 @@ const selectVehicle = vehicle => {
         last_dist_belt.value = _vehicle.last_dist_belt
         last_dist_belt_date.value = _vehicle.last_dist_belt_date
         comments.value = _vehicle.comments
+        price.value = _vehicle.sale_price ? formatDecimal(_vehicle.sale_price) : null
+        iva_id.value = _vehicle.iva_sale_id
+        // Keeps the original date of an already sold vehicle
+        sale_date.value = _vehicle.sale_date ?? formatDate(new Date())
+        // Purchase data of the selected vehicle, so it isn't replaced by the previous one on save
+        purchase_price.value = _vehicle.purchase_price
+        purchase_date.value = _vehicle.purchase_date
+        applyVehicleClient(_vehicle.client_sale)
     }
 }
 
@@ -609,6 +673,9 @@ const clearVehicle = () => {
     year.value = null
     color.value = null
     mileage.value = null
+    price.value = null
+    iva_id.value = null
+    applyVehicleClient(null)
     modelsByBrand.value = []
 }
 
@@ -859,6 +926,7 @@ const getModelsInterchange = computed(() => {
 })
 
 const clearClient = () => {
+    isClientFromVehicle.value = false
     fullname.value = null
     email.value = null
     organization_number.value = null
@@ -873,6 +941,9 @@ const clearClient = () => {
 
 const selectClient = client => {
     if (client) {
+        // A manually chosen client must not be removed when the vehicle changes
+        isClientFromVehicle.value = false
+
         const _client = clients.value.find(item => item.id === client)
         if (!_client) return
 
@@ -1079,6 +1150,99 @@ const searchPerson = async () => {
  * Buscar información del vehículo por matrícula usando la API car.info
  * Llena automáticamente los campos: Modell, Kaross, Drivmedel, etc.
  */
+/**
+ * Validates a vehicle against the backend VehicleRequest before moving forward,
+ * so the user gets the same response as on the final submit.
+ * Type 1 is the sold vehicle and type 2 is the trade-in vehicle.
+ * The update always keeps the agreement's own vehicle, so that one is ignored
+ * and no other existing vehicle can be selected.
+ */
+// Last plates accepted by the backend validation: 1 is the sold vehicle and 2 the trade-in
+const validatedPlates = { 1: null, 2: null }
+
+const validateVehicle = async (type) => {
+    // The trade-in is never replaced by an existing vehicle, so it is sent without agreement type
+    const payload = type === 1
+        ? { reg_num: reg_num.value, vehicle_id: vehicle_id.value ?? agreement.value.vehicle_client.vehicle_id, agreement_type_id: 1 }
+        : { reg_num: reg_num_interchange.value, vehicle_id: vehicle_interchange_id.value }
+
+    const originalPlate = type === 1
+        ? agreement.value.vehicle_client.vehicle.reg_num
+        : agreement.value.vehicle_interchange?.reg_num
+
+    // Back to the agreement's own plate: the original vehicle is kept
+    if (payload.reg_num && payload.reg_num === originalPlate) {
+        if (type === 1) vehicle_id.value = null
+
+        return true
+    }
+
+    // Already validated, no new request until the plate changes
+    if (payload.reg_num && payload.reg_num === validatedPlates[type]) return true
+
+    isRequestOngoing.value = true
+
+    try {
+        const response = await vehiclesStores.validateRegNum(payload)
+
+        if (!response.vehicle_id) {
+            validatedPlates[type] = payload.reg_num
+
+            return true
+        }
+
+        // The vehicle exists without a sales agreement: fill the form with its data
+        const isListed = vehicles.value.some(item => item.id === response.vehicle_id)
+
+        if (isListed) {
+            vehicle_id.value = response.vehicle_id
+            selectVehicle(response.vehicle_id)
+        }
+
+        advisor.value = {
+            type: isListed ? 'success' : 'warning',
+            message: isListed
+                ? 'Fordonet är registrerat men har inget kopplat försäljningsavtal. Det har valts, kontrollera uppgifterna innan du fortsätter'
+                : 'Fordonet är registrerat men har inget kopplat försäljningsavtal. Det kan dock inte väljas i listan',
+            show: true
+        }
+
+        setTimeout(() => {
+            advisor.value = {
+                type: '',
+                message: '',
+                show: false
+            }
+        }, 3000)
+
+        return false
+    } catch (error) {
+        if (error?.feedback === 'vehicle_already_exists') {
+            messageVehicleExistentDialog.value = error.message
+            redirectTo.value = error.redirect
+            showVehicleExistentDialog.value = true
+        } else {
+            advisor.value = {
+                type: 'error',
+                message: error?.message || 'Ett serverfel uppstod. Försök igen.',
+                show: true
+            }
+
+            setTimeout(() => {
+                advisor.value = {
+                    type: '',
+                    message: '',
+                    show: false
+                }
+            }, 3000)
+        }
+
+        return false
+    } finally {
+        isRequestOngoing.value = false
+    }
+}
+
 const searchVehicleByPlate = async (type) => {
   if (!reg_num.value) {
     advisor.value = {
@@ -1097,6 +1261,9 @@ const searchVehicleByPlate = async (type) => {
 
     return
   }
+
+  // Don't query car.info if the vehicle can't be registered
+  if (!(await validateVehicle(type))) return
 
   isRequestOngoing.value = true
 
@@ -1412,7 +1579,7 @@ const onSubmit = async (forceSave = false) => {
                               discount.value === undefined ||
                               registration_fee.value === null ||
                               registration_fee.value === undefined ||
-                              !payment_type_id.value ||
+                              payment_type_id.value === null || payment_type_id.value === undefined || payment_type_id.value === '' ||
                               (payment_type_id.value === 0 && !payment_type.value)
 
         const shouldSubmitAll = forceSave === true || Number(currentTab.value) === 4
@@ -1440,12 +1607,15 @@ const onSubmit = async (forceSave = false) => {
                 
                 return
             } else {
+                // Stay on this tab if the backend rejects the vehicle
+                if (!(await validateVehicle(1))) return
+
                 // Avanzar al siguiente tab
                 currentTab.value++
                 return
             }
         }
-        
+
         if (!shouldSubmitAll && currentTab.value === 1) {
             if (hasTab1Errors) {
                 await nextTick()
@@ -1467,12 +1637,15 @@ const onSubmit = async (forceSave = false) => {
                 
                 return
             } else {
+                // Stay on this tab if the backend rejects the trade-in vehicle
+                if (reg_num_interchange.value && !(await validateVehicle(2))) return
+
                 // Avanzar al siguiente tab
                 currentTab.value++
                 return
             }
         }
-    
+
         if (!shouldSubmitAll && currentTab.value === 2) {
             if (hasTab2Errors) {
                 await nextTick()
@@ -2057,7 +2230,7 @@ onBeforeRouteLeave((to, from, next) => {
                                             <AppAutocomplete
                                                 v-model="vehicle_id"
                                                 :items="vehicles"
-                                                item-title="reg_num"      
+                                                :item-title="getVehicleTitle"      
                                                 item-value="id"
                                                 autocomplete="off"
                                                 clearable
@@ -3455,7 +3628,7 @@ onBeforeRouteLeave((to, from, next) => {
                     <VBtn class="btn-light" @click="showVehicleExistentDialog = false">
                         Stäng
                     </VBtn>
-                    <VBtn class="btn-gradient" :to="{ name: redirectTo }" >
+                    <VBtn v-if="redirectTo" class="btn-gradient" :to="{ name: redirectTo }" >
                         Gå till fordonet
                     </VBtn>
                 </VCardText>

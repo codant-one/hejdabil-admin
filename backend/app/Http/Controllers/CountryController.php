@@ -238,9 +238,12 @@ class CountryController extends Controller
                     'feedback' => 'not_found',
                     'message' => 'Land hittades inte'
                 ], 404);
-            
+
+            if ($blocked = $this->inUseResponse($country, 'Landet kan inte tas bort.'))
+                return $blocked;
+
             $oldValues = $country->only(['name', 'iso', 'iso3', 'numcode', 'phonecode', 'phone_digits', 'flag']);
-            
+
             $country->deleteCountry($id);
 
             CacheService::clearCache('countries.all');

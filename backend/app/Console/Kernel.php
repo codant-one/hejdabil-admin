@@ -44,6 +44,10 @@ class Kernel extends ConsoleKernel
                  ->daily()
                  ->at('00:00');
 
+        $schedule->command('push-tokens:prune --days=60')
+                 ->daily()
+                 ->at('00:00');
+
         $schedule->command('alerts:generate')
                  ->daily()
                  ->at('00:00');
@@ -51,6 +55,12 @@ class Kernel extends ConsoleKernel
         $schedule->command('suppliers:delete-account')
                  ->daily()
                  ->at('00:00');
+                 
+        $schedule->command('trash:purge-expired --days=30')
+                 ->daily()
+                 ->at('00:00')
+                 ->withoutOverlapping();
+
     }
 
     /**

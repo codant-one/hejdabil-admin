@@ -295,7 +295,8 @@ class SupplierController extends Controller
             $supplier = Supplier::with([
                 'user.userDetail',
                 'state',
-                'plan'
+                'plan',
+                'boss'
             ])
             ->withTrashed()
             ->clientsCount()
@@ -416,6 +417,7 @@ class SupplierController extends Controller
                 'metadata' => json_encode([
                     'supplier_id' => $supplier->id,
                     'deletion_summary' => $deletionSummary,
+                    'branch_states' => Supplier::branchStates($supplier->id),
                 ])
             ]);
 
@@ -1406,6 +1408,7 @@ class SupplierController extends Controller
                 'metadata' => json_encode([
                     'supplier_id' => $supplier->id,
                     'old_values' => $oldValues,
+                    'branch_states' => Supplier::branchStates($supplier->id),
                 ])
             ]);
 

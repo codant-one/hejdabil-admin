@@ -34,6 +34,16 @@ class Supplier extends Model
         'view sms'
     ];
 
+    protected static function booted(): void
+    {
+        // The logo is only removed when the record leaves the trash for good
+        static::forceDeleted(function (self $supplier) {
+            if ($supplier->logo) {
+                deleteFile($supplier->logo);
+            }
+        });
+    }
+
     /**** Relationship ****/
     public function user() {
         return $this->belongsTo(User::class, 'user_id', 'id')->withTrashed();
@@ -280,16 +290,13 @@ class Supplier extends Model
             foreach ($ids as $id) {
                 $supplier = $suppliers->get($id);
 
-                if (!$supplier) {
+                // Members deleted earlier stay as they are
+                if (!$supplier || $supplier->trashed()) {
                     continue;
                 }
 
                 $supplier->state_id = 1;
                 $supplier->save();
-
-                if ($supplier->logo) {
-                    deleteFile($supplier->logo);
-                }
 
                 $supplier->delete();
 
@@ -301,8 +308,32 @@ class Supplier extends Model
         });
     }
 
-    public static function activateSupplier($id) {
-        $ids = self::collectBranchIds([$id]);
+    /**
+     * Previous state of every member that a deletion is about to hide. It is stored in
+     * the delete activity, so restoring brings back only those, as they were.
+     */
+    public static function branchStates($id): array {
+        return self::whereIn('id', self::collectBranchIds([$id]))
+            ->pluck('state_id', 'id')
+            ->all();
+    }
+
+    // Called when restoring from the trash: the related user must be restored too
+    public static function restoreItem($id, $metadata) {
+        self::activateSupplier($id, isset($metadata->branch_states) ? (array) $metadata->branch_states : null);
+    }
+
+    public static function activateSupplier($id, ?array $branchStates = null) {
+        $deletion = SupplierActivity::markDeletionAsRestored(['suppliers', 'users'], $id);
+
+        if ($branchStates === null && isset($deletion->branch_states)) {
+            $branchStates = (array) $deletion->branch_states;
+        }
+
+        // Without that information (older or automatic deletions) the whole branch is restored
+        $ids = $branchStates === null
+            ? self::collectBranchIds([$id])
+            : array_unique([(int) $id, ...array_keys($branchStates)]);
 
         $suppliers = self::withTrashed()
             ->with(['user' => function ($query) {
@@ -320,7 +351,7 @@ class Supplier extends Model
             }
 
             $supplier->restore();
-            $supplier->state_id = 2;
+            $supplier->state_id = $branchStates[$supplierId] ?? 2;
             $supplier->save();
 
             if ($supplier->user) {

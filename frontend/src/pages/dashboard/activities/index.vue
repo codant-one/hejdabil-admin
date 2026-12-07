@@ -12,7 +12,10 @@ import MobileBottomBar from '@/layouts/components/MobileBottomBar.vue'
 import navItems from '@/navigation/vertical'
 import PresetAvatarImage from "@/components/common/PresetAvatarImage.vue";
 import ExportDateMenu from '@/components/common/ExportDateMenu.vue'
-import countries from '@/api/countries'
+import refreshAvatar from "@/assets/images/avatars/refresh-2.svg";
+
+// Activities without a user were created by a scheduled command
+const SYSTEM_USER_NAME = 'Automatisk radering'
 
 const activitiesStore = useActivitiesStore()
 const emitter = inject('emitter')
@@ -48,6 +51,7 @@ const mode = ref('Lista')
 
 const modules = [
   { name: 'Användare', id: 'users_admin' },
+  { name: 'Roller', id: 'roles' },
   { name: 'Mitt team', id: 'users' },
   { name: 'Leverantör', id: 'suppliers' },
   { name: 'Admin faktura', id: 'suppliers_invoices' },
@@ -62,11 +66,16 @@ const modules = [
   { name: 'Attribut fakturor', id: 'invoices' },
   { name: 'Valuta', id: 'currencies' },
   { name: 'Land', id: 'countries' },
-  { name: 'Planer', id: 'plans'}
+  { name: 'Planer', id: 'plans'},
+  { name: 'Hjälpkategorier', id: 'help_categories' },
+  { name: 'Hjälpvideor', id: 'help_videos' },
+  { name: 'Notifikationer', id: 'notifications' },
+  { name: 'Papperskorg', id: 'trash' }
 ]
 
 const MODULE_PERMISSION_SUBJECTS = {
   users_admin: ['users-admin'],
+  roles: ['roles'],
   users: ['my-team'],
   suppliers: ['suppliers'],
   clients: ['clients'],
@@ -80,7 +89,11 @@ const MODULE_PERMISSION_SUBJECTS = {
   payouts: ['payouts'],
   notes: ['notes'],
   countries: ['countries'],
-  plans: ['plans']
+  plans: ['plans'],
+  help_categories: ['help-categories'],
+  help_videos: ['help-videos'],
+  notifications: ['notifications'],
+  trash: ['trash']
 }
 
 const hasModuleAccess = moduleId => {
@@ -128,6 +141,7 @@ const isDeleteAccountActive = computed(() =>
 const activityModuleLabels = {
   users: 'Mitt team',
   users_admin: 'Användare',
+  roles: 'Roller',
   agreements: 'Avtal',
   billings: 'Fakturor',
   invoices: 'Attribut fakturor',
@@ -143,12 +157,18 @@ const activityModuleLabels = {
   models: 'Modell',
   currencies: 'Valuta',
   countries: 'Land',
-  plans: 'Planer'
+  plans: 'Planer',
+  help_categories: 'Hjälpkategorier',
+  help_videos: 'Hjälpvideor',
+  notifications: 'Notifikationer',
+  trash: 'Papperskorg'
 }
 
 const activityModuleSingularLabels = {
+  notifications: 'Notis',
   users_admin: 'Användare',
   users: 'Mitt team',
+  roles: 'Roller',
   agreements: 'Avtal',
   billings: 'Faktura',
   invoices: 'Attribut faktura',
@@ -164,7 +184,10 @@ const activityModuleSingularLabels = {
   models: 'Modell',
   currencies: 'Valuta',
   countries: 'Land',
-  plans: 'Planer'
+  plans: 'Planer',
+  help_categories: 'Hjälpkategorier',
+  help_videos: 'Hjälpvideor',
+  trash: 'Papperskorg'
 }
 
 const activityActionLabels = {
@@ -187,7 +210,7 @@ const activityActionLabels = {
   activate: 'aktiverad',
   deactivate: 'inaktiverad',
   swish: 'Swish',
-  password: 'Lösenord'
+  password: 'Lösenord',
 }
 
 const activityDetailTitles = {
@@ -368,6 +391,10 @@ const cardActivityGroups = computed(() => {
     items,
   }))
 })
+
+watch(searchQuery, () => {
+  currentPage.value = 1
+}, { flush: 'sync' })
 
 watchEffect(fetchData)
 
@@ -951,6 +978,10 @@ function resolveActivityActionKey(actionType) {
 
 function getActivityEventLabel(activity) {
   const actionKey = resolveActivityActionKey(activity?.action_type)
+
+  if (activity?.entity_type === 'trash' && actionKey === 'delete')
+    return 'Papperskorg (Permanent borttaget)'
+
   const actionLabel = actionKey
     ? activityActionLabels[actionKey]
     : activity?.description || 'aktivitet'
@@ -988,6 +1019,9 @@ function getActivitySecondaryDescription(activity) {
 }
 
 function getActivityUserName(activity) {
+  if (!activity?.user)
+    return SYSTEM_USER_NAME
+
   return [activity?.user?.name, activity?.user?.last_name].filter(Boolean).join(' ') || 'Okänd användare'
 }
 
@@ -1260,7 +1294,7 @@ onBeforeUnmount(() => {
                 </td>
 
                 <td style="width: 1%; white-space: nowrap">
-                    <div class="d-flex align-center gap-x-1">
+                    <div class="d-flex align-center gap-x-1" v-if="activity.user">
                         <VAvatar
                             variant="outlined"
                             size="38"
@@ -1292,6 +1326,24 @@ onBeforeUnmount(() => {
                                     </VTooltip>
                                     <span class="text-sm text-disabled"v-else>{{ activity.user.email }}</span>
                             </span>
+                        </div>
+                    </div>
+                    <div class="d-flex align-center gap-x-1" v-else>
+                        <VAvatar
+                            variant="outlined"
+                            size="38"
+                            class="supplier-company-logo-avatar"
+                        >
+                            <VImg
+                                style="border-radius: 50%; width: 24px; height: 24px; flex: 0 0 24px;"
+                                :src="refreshAvatar"
+                            />
+                        </VAvatar>
+                        <div class="d-flex flex-column">
+                            <span class="font-weight-medium text-aqua">
+                                {{ SYSTEM_USER_NAME }}
+                            </span>
+                            <span class="text-sm text-disabled">Systemgenererad</span>
                         </div>
                     </div>
                 </td> 
@@ -1485,7 +1537,7 @@ onBeforeUnmount(() => {
       </div>
 
       <VExpansionPanels
-        class="expansion-panels pt-4"
+        class="expansion-panels pt-4 activity-expansion"
         v-if="displayActivities.length && $vuetify.display.smAndDown && mode === 'Lista'"
       >
         <VExpansionPanel v-for="activity in displayActivities" :key="activity.id" class="px-3">
@@ -1494,13 +1546,19 @@ onBeforeUnmount(() => {
             expand-icon="custom-chevron-down"
             class="p-0"
           >
-            <span class="order-id">
+            <span class="order-id" style="width: 38px !important;">
               <VAvatar
                 variant="outlined"
                 size="38"
+                class="supplier-company-logo-avatar"
               >
                 <VImg
-                    v-if="activity.user.avatar"
+                    v-if="!activity.user"
+                    style="border-radius: 50%; width: 24px; height: 24px; flex: 0 0 24px;"
+                    :src="refreshAvatar"
+                />
+                <VImg
+                    v-else-if="activity.user.avatar"
                     style="border-radius: 50%"
                     :src="themeConfig.settings.urlStorage + activity.user.avatar"
                 />
@@ -1510,13 +1568,13 @@ onBeforeUnmount(() => {
                 />
               </VAvatar>
             </span>
-            <div class="order-title-box px-1">
-              <span class="title-panel">
+            <div class="order-title-box ps-1 pe-0">
+              <span class="title-panel-activities">
                 {{ activity.eventLabel }}
               </span>
               <div class="gap-2 title-organization">
-                <span>
-                 {{ activity.user.name }} {{ activity.user.last_name ?? "" }} - {{ activity.createdAtLabel }}
+                <span style="font-size: 13px;">
+                 {{ activity.userName }} - {{ activity.createdAtLabel }}
                 </span>
               </div>
             </div>
@@ -1719,9 +1777,14 @@ onBeforeUnmount(() => {
               >
                 <div class="activity-card-top">
                   <div class="activity-card-main">
-                    <VAvatar variant="outlined" size="32">
+                    <VAvatar variant="outlined" size="32" class="supplier-company-logo-avatar">
                       <VImg
-                        v-if="activity.user?.avatar"
+                        v-if="!activity.user"
+                        style="border-radius: 50%; width: 20px; height: 20px; flex: 0 0 20px;"
+                        :src="refreshAvatar"
+                      />
+                      <VImg
+                        v-else-if="activity.user.avatar"
                         style="border-radius: 50%"
                         :src="themeConfig.settings.urlStorage + activity.user.avatar"
                       />
@@ -2094,12 +2157,23 @@ onBeforeUnmount(() => {
 
 <style lang="scss">
 
-  .title-panel{
+  .supplier-company-logo-avatar {
+    background-color: #E7E7E7 !important;
+    border: 1px solid #E7E7E7 !important;
+  }
+
+  .title-panel-activities {
     font-weight: 600;
-    font-size: 14px;
+    font-size: 13px;
     line-height: 16px;
     letter-spacing: 0;
     color: #454545;
+  }
+  
+  .activity-expansion .v-expansion-panel-title__icon, 
+  .activity-expansion .v-expansion-panel-title__icon svg {
+    width: 18px;
+    height: 18px;
   }
 
   .activity-expansion-pill {
@@ -2912,7 +2986,7 @@ onBeforeUnmount(() => {
     }
 
     .page-activities {
-        margin-top: 110px;
+        margin-top: 80px;
         background: linear-gradient(90deg, #EAFFF1 0%, #EAFFF8 50%, #ECFFFF 100%);
 
         @media (max-width: 1023px) { 
@@ -2952,7 +3026,7 @@ onBeforeUnmount(() => {
       }
 
       .activity-card-title {
-        font-size: 14px;
+        font-size: 13px;
       }
       .activity-card-subtitle {
         font-size: 12px;

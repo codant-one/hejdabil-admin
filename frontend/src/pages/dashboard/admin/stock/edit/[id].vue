@@ -2440,6 +2440,7 @@ onBeforeRouteLeave((to, from, next) => {
                                         :class="{ 'deleted-selected-client': isDeletedClientSelected }"
                                     >
                                         <AppAutocomplete
+                                            :menu-props="{ maxHeight: '300px' }"
                                             v-model="client_id"
                                             label="Kunder"
                                             :items="clients"
