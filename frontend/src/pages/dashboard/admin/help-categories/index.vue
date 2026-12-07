@@ -986,8 +986,8 @@ onBeforeUnmount(() => {
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att permanent radera <strong>{{ selectedHelpCategory.name }}</strong>.
-        Denna åtgärd kan inte ångras.
+          Du är på väg att flytta <strong>{{ selectedHelpCategory.name }}</strong> till papperskorgen. 
+          Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">

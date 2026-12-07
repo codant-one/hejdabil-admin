@@ -1790,8 +1790,8 @@ onBeforeUnmount(() => {
         </div>
       </VCardText>
       <VCardText class="dialog-text">
-        Du är på väg att permanent radera <strong>{{ selectedVehicle.reg_num }}</strong> från ditt lager.
-        Denna åtgärd kan inte ångras.
+        Du är på väg att flytta <strong>{{ selectedVehicle.reg_num }}</strong> från ditt lager till papperskorgen. 
+        Händelsen loggas och objektet kan återställas vid behov.
       </VCardText>
 
       <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
@@ -1833,7 +1833,7 @@ onBeforeUnmount(() => {
       </VCardText>
       <VCardText class="dialog-text text-center">
         Bilen du försöker ta bort har aktiva eller sparade avtal kopplade till sig. 
-        Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort permanent.
+        Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort.
       </VCardText>
       <VCardText v-if="vehicleAgreements.length" class="dialog-text mt-4">
         <div class="font-weight-medium mb-2">Avtal kopplade till fordonet:</div>

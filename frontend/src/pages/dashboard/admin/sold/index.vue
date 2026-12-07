@@ -1524,8 +1524,9 @@ onBeforeUnmount(() => {
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Detta raderar permanent posten för det sålda fordonet <strong>"{{ selectedVehicle.reg_num }}"</strong> från 
-          din försäljningshistorik. Åtgärden kan inte ångras.
+          Du är på väg att flytta <strong>"{{ selectedVehicle.reg_num }}"</strong> från 
+          din försäljningshistorik till papperskorgen. 
+          Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
@@ -1563,7 +1564,7 @@ onBeforeUnmount(() => {
         </VCardText>
         <VCardText class="dialog-text text-center">
           Bilen du försöker ta bort har aktiva eller sparade avtal kopplade till sig. 
-          Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort permanent.
+          Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort.
         </VCardText>
         <VCardText class="d-flex justify-center gap-3 flex-wrap dialog-actions">
           <VBtn 
