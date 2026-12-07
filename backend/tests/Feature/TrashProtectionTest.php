@@ -17,6 +17,7 @@ use App\Services\TrashDependencyService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -581,6 +582,87 @@ class TrashProtectionTest extends TestCase
 
         $this->assertNotNull(Brand::onlyTrashed()->find($brand->id));
         $this->assertSame(2, (int) $activity->fresh()->state_id);
+    }
+
+    public function test_trash_listing_uses_the_authenticated_supplier_scope(): void
+    {
+        $this->allowAll();
+        $this->createModuleTables();
+        Schema::table('suppliers', function (Blueprint $table) {
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->unsignedBigInteger('boss_id')->nullable();
+        });
+        Cache::put('suppliers.active', collect());
+        Cache::put('users.active_administrators', collect());
+        Cache::put('suppliers.active_users.5.5', collect());
+        Cache::put('suppliers.active_users.5.6', collect());
+
+        $adminBrand = $this->makeBrand();
+        $adminBrand->delete();
+        $adminActivity = $this->makeActivity($adminBrand->id);
+        $supplierBrand = $this->makeBrand();
+        $supplierBrand->delete();
+        $supplierActivity = $this->makeActivity($supplierBrand->id);
+        $supplierActivity->update(['supplier_id' => 5]);
+        $otherBrand = $this->makeBrand();
+        $otherBrand->delete();
+        $otherActivity = $this->makeActivity($otherBrand->id);
+        $otherActivity->update(['supplier_id' => 7]);
+
+        foreach (['Administrator', 'SuperAdmin'] as $role) {
+            $this->actingAsRole($role);
+            $this->getJson('/api/activities?action=delete&state_id=2&supplier_id=5')
+                ->assertOk()
+                ->assertJsonPath('data.activitiesTotalCount', 1)
+                ->assertJsonPath('data.activities.data.0.id', $adminActivity->id);
+        }
+
+        $this->getJson('/api/activities?supplier_id=5')
+            ->assertOk()
+            ->assertJsonPath('data.activitiesTotalCount', 1)
+            ->assertJsonPath('data.activities.data.0.id', $supplierActivity->id);
+
+        foreach (['Supplier' => 5, 'User' => 6] as $role => $id) {
+            $this->actingAsRole($role);
+            $supplier = new \App\Models\Supplier();
+            $supplier->id = $id;
+            $supplier->boss_id = 5;
+            auth()->user()->setRelation('supplier', $supplier);
+
+            $this->getJson('/api/activities?action=delete&state_id=2&supplier_id=7')
+                ->assertOk()
+                ->assertJsonPath('data.activitiesTotalCount', 1)
+                ->assertJsonPath('data.activities.data.0.id', $supplierActivity->id);
+        }
+    }
+
+    public function test_administrators_cannot_manage_or_empty_supplier_trash(): void
+    {
+        $this->allowTrash();
+        $this->createModuleTables();
+        $adminBrand = $this->makeBrand();
+        $adminBrand->delete();
+        $adminActivity = $this->makeActivity($adminBrand->id);
+        $supplierBrand = $this->makeBrand();
+        $supplierBrand->delete();
+        $supplierActivity = $this->makeActivity($supplierBrand->id);
+        $supplierActivity->update(['supplier_id' => 5]);
+
+        foreach (['Administrator', 'SuperAdmin'] as $role) {
+            $this->actingAsRole($role);
+            $this->deleteJson("/api/activities/{$supplierActivity->id}")->assertNotFound();
+            $this->postJson("/api/activities/trash/restore/{$supplierActivity->id}")->assertNotFound();
+        }
+
+        $this->deleteJson('/api/activities/trash/empty')
+            ->assertOk()
+            ->assertJsonPath('data.removed', 1)
+            ->assertJsonPath('data.kept', 0);
+
+        $this->assertNull(Brand::withTrashed()->find($adminBrand->id));
+        $this->assertNotNull(Brand::onlyTrashed()->find($supplierBrand->id));
+        $this->assertSame(5, (int) $adminActivity->fresh()->state_id);
+        $this->assertSame(2, (int) $supplierActivity->fresh()->state_id);
     }
 
     // Moves the record and its entry to the past

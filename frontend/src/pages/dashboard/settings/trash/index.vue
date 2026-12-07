@@ -34,7 +34,6 @@ const isConfirmRestoreDialogVisible = ref(false)
 const isConfirmAllDeleteDialogVisible = ref(false)
 const isDialogOpen = ref(false)
 const hasLoaded = ref(false);
-const isMobileActionDialogVisible = ref(false);
 const selectedRegister = ref({})
 const filtreraMobile = ref(false);
 const state_id = ref(null)
@@ -42,8 +41,6 @@ const state_id = ref(null)
 const userData = ref(null)
 const user_id = ref(null)
 const role = ref(null)
-const suppliers = ref([])
-const supplier_id = ref(null)
 const users = ref([])
 const userId = ref(null)
 const module = ref(null)
@@ -179,7 +176,6 @@ async function fetchData(cleanFilters = false) {
         searchQuery.value = ''
         rowPerPage.value = 10
         currentPage.value = 1;
-        supplier_id.value = null;
         user_id.value = null;
         userId.value = null;
         module.value = null;
@@ -196,7 +192,6 @@ async function fetchData(cleanFilters = false) {
         orderBy: 'desc',
         limit: rowPerPage.value,
         page: currentPage.value,
-        supplier_id: supplier_id.value,
         user_id: userId.value,
         state_id: 2, //Actives
         action: 'delete',
@@ -212,10 +207,6 @@ async function fetchData(cleanFilters = false) {
     registers.value = Array.isArray(activitiesStore.getActivities) ? activitiesStore.getActivities : []
     totalPages.value = activitiesStore.last_page
     totalRegisters.value = activitiesStore.activitiesTotalCount
-
-    if(role.value === 'SuperAdmin' || role.value === 'Administrator') {
-        suppliers.value = activitiesStore.getSuppliers
-    }
 
     users.value = activitiesStore.getUsers
 
@@ -413,42 +404,6 @@ function formatActivityDateTime(dateString) {
   return `${dateLabel}, ${timeLabel}`
 }
 
-// Same label as the table, without the time
-const formatActivityDate = dateString => formatActivityDateTime(dateString).split(',')[0]
-
-const canSeeSupplier = computed(() => role.value === 'SuperAdmin' || role.value === 'Administrator')
-
-const deletedSupplierLabel = '(Borttagen)'
-const supplierMaxLength = 16
-
-const getSupplierName = register =>
-  `${register?.supplier?.user?.name ?? ''} ${register?.supplier?.user?.last_name ?? ''}`.trim()
-
-const isSupplierDeleted = register =>
-  !!register?.supplier?.deleted_at || !!register?.supplier?.user?.deleted_at
-
-const getSupplierDisplayText = register => {
-  const supplierName = getSupplierName(register)
-
-  return isSupplierDeleted(register)
-    ? `${supplierName} ${deletedSupplierLabel}`.trim()
-    : supplierName
-}
-
-const getSupplierTruncatedName = register => {
-  const supplierName = getSupplierName(register)
-
-  // The deleted label takes part of the available space
-  const availableLength = isSupplierDeleted(register)
-    ? supplierMaxLength - deletedSupplierLabel.length - 1
-    : supplierMaxLength
-
-  if (supplierName.length <= availableLength)
-    return supplierName
-
-  return `${supplierName.substring(0, Math.max(availableLength - 3, 0))}...`
-}
-
 function resizeSectionToRemainingViewport() {
   const el = sectionEl.value;
   if (!el) return;
@@ -594,7 +549,6 @@ onBeforeUnmount(() => {
           <tr>
             <th scope="col"> Typ </th>
             <th scope="col"> Beskrivning </th>
-            <th scope="col" class="text-center" v-if="canSeeSupplier"> Leverantör </th>
             <th scope="col" class="text-center"> Borttagen av </th>
             <th scope="col" class="text-center"> Borttagen datum</th>
             <th scope="col" class="text-center"> Status </th>
@@ -616,33 +570,6 @@ onBeforeUnmount(() => {
                 <span class="trash-description-title">{{ register.title }}</span>
                 <span v-if="register.description" class="trash-description-subtitle">{{ register.description }}</span>
               </div>
-            </td>
-            <td class="text-center" style="width: 1%; white-space: nowrap" v-if="canSeeSupplier">
-              <VTooltip
-                v-if="register.supplier && getSupplierDisplayText(register).length > supplierMaxLength"
-                location="bottom"
-              >
-                <template #activator="{ props }">
-                  <span v-bind="props" class="cursor-pointer d-inline-flex gap-1 align-center font-weight-medium text-neutral-3">
-                    <span>{{ getSupplierTruncatedName(register) }}</span>
-                    <span v-if="isSupplierDeleted(register)" class="text-neutral-25">
-                      {{ deletedSupplierLabel }}
-                    </span>
-                  </span>
-                </template>
-                <span class="d-inline-flex gap-1 align-center font-weight-medium text-neutral-3">
-                  <span>{{ getSupplierName(register) }}</span>
-                  <span v-if="isSupplierDeleted(register)" class="text-neutral-25">
-                    {{ deletedSupplierLabel }}
-                  </span>
-                </span>
-              </VTooltip>
-              <span v-else-if="register.supplier" class="d-inline-flex gap-1 align-center font-weight-medium text-neutral-3">
-                <span>{{ getSupplierName(register) }}</span>
-                <span v-if="isSupplierDeleted(register)" class="text-neutral-25">
-                  {{ deletedSupplierLabel }}
-                </span>
-              </span>
             </td>
             <td class="text-center"> 
               {{ register.user.name + ' ' + register.user.last_name }} 
