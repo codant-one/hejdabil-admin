@@ -4,6 +4,7 @@ import HelpCenter from '@/api/helpCenter'
 export const useHelpCenterStores = defineStore('help-center', {
   state: () => ({
     helpCenter: [],
+    hasHelpVideos: false,
     helpVideo: null,
     relatedHelpVideos: [],
     categories: {},
@@ -20,6 +21,13 @@ export const useHelpCenterStores = defineStore('help-center', {
     },
   },
   actions: {
+    async fetchAvailability() {
+      this.hasHelpVideos = false
+
+      const response = await HelpCenter.availability()
+
+      this.hasHelpVideos = response.data.data.hasHelpVideos
+    },
     fetchVideo(slug) {
       this.setLoading(true)
 

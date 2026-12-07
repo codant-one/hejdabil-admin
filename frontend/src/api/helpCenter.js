@@ -18,6 +18,10 @@ class HelpCenter {
     return axios.get(`/help-center/video/${encodeURIComponent(slug)}`)
   }
 
+  availability() {
+    return axios.get('/help-center/availability')
+  }
+
 }
 
 const helpCenter = new HelpCenter()

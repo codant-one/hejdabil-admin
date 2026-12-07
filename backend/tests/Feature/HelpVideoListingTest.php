@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\HelpVideoController;
+use App\Http\Controllers\HelpCenterController;
 use App\Http\Requests\HelpVideoRequest;
 use App\Models\SupplierActivity;
 use App\Services\ActivityMetadataResolver;
@@ -97,6 +98,34 @@ class HelpVideoListingTest extends TestCase
                 'video_url' => 'https://youtu.be/dQw4w9WgXcQ',
             ]);
         }
+    }
+
+    public function test_help_availability_is_false_when_no_videos_exist(): void
+    {
+        DB::table('help_videos')->delete();
+
+        $response = (new HelpCenterController)->availability();
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(['success' => true, 'data' => ['hasHelpVideos' => false]], $response->getData(true));
+    }
+
+    public function test_help_availability_counts_inactive_videos(): void
+    {
+        DB::table('help_videos')->where('state_id', 2)->delete();
+
+        $response = (new HelpCenterController)->availability();
+
+        $this->assertSame(['success' => true, 'data' => ['hasHelpVideos' => true]], $response->getData(true));
+    }
+
+    public function test_help_availability_excludes_trashed_videos(): void
+    {
+        DB::table('help_videos')->update(['deleted_at' => now()]);
+
+        $response = (new HelpCenterController)->availability();
+
+        $this->assertSame(['success' => true, 'data' => ['hasHelpVideos' => false]], $response->getData(true));
     }
 
     public function test_help_video_seeder_generates_slugs_and_updates_existing_seeded_videos(): void

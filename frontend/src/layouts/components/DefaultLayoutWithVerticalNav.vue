@@ -4,6 +4,8 @@ import { canWithPlan } from "@/@layouts/plugins/casl";
 import { useThemeConfig } from "@core/composable/useThemeConfig";
 import { useSuppliersStores } from "@/stores/useSuppliers";
 import { useAuthStores } from "@/stores/useAuth";
+import { useHelpCenterStores } from "@/stores/useHelpCenter";
+import { useHelpVideosStores } from "@/stores/useHelpVideos";
 import { formatDateSimple } from '@/@core/utils/formatters'
 import { getSettingsNavItems } from "@/navigation/settings";
 import MobileBottomBar from "@/layouts/components/MobileBottomBar.vue";
@@ -22,6 +24,8 @@ import NavBarNotifications from "@/layouts/components/NavBarNotifications.vue";
 
 const suppliersStores = useSuppliersStores()
 const authStores = useAuthStores()
+const helpCenterStores = useHelpCenterStores()
+const helpVideosStores = useHelpVideosStores()
 
 const { appRouteTransition, isLessThanOverlayNavBreakpoint } = useThemeConfig();
 const { width: windowWidth } = useWindowSize();
@@ -38,6 +42,30 @@ const isCancelDeletionRequestOngoing = ref(false)
 const isCancelDeletionSuccessDialogVisible = ref(false)
 const isCancelDeletionErrorDialogVisible = ref(false)
 const cancelDeletionErrorText = ref('Ett serverfel uppstod. Försök igen.')
+
+const availableNavItems = computed(() => navItems.map(item => (
+  item.subject === 'help-center' && !helpCenterStores.hasHelpVideos
+    ? { ...item, to: undefined }
+    : item
+)))
+
+const refreshHelpAvailability = async () => {
+  if (!canWithPlan('view', 'help-center'))
+    return
+
+  try {
+    await helpCenterStores.fetchAvailability()
+  } catch (error) {
+    console.error('Failed to check help video availability:', error)
+  }
+}
+
+watch(() => route.path, refreshHelpAvailability, { immediate: true })
+
+helpVideosStores.$onAction(({ name, after }) => {
+  if (name === 'addHelpVideo' || name === 'deleteHelpVideo')
+    after(refreshHelpAvailability)
+})
 
 const isDeleteAccountDialogVisible = ref(false)
 
@@ -185,7 +213,7 @@ const deletionDaysLeft = computed(() => {
 
 <template>
   <VerticalNavLayout
-    :nav-items="isSettingsRoute ? settingsNavItems : navItems"
+    :nav-items="isSettingsRoute ? settingsNavItems : availableNavItems"
     :vertical-nav-attrs="{ showDeletionAlert }"
     :class="{ 'has-delete-account-alert': showDeletionAlert }"
   >
@@ -403,7 +431,7 @@ const deletionDaysLeft = computed(() => {
     </RouterView>
 
     <!-- 👉 Mobile Bottom Bar -->
-    <MobileBottomBar :nav-items="navItems" />
+    <MobileBottomBar :nav-items="availableNavItems" />
 
     <LoadingOverlay :is-loading="isCancelDeletionRequestOngoing" />
   </VerticalNavLayout>  
