@@ -260,6 +260,7 @@ const onSubmit = async () => {
                     <VLabel class="mb-1 text-body-2 text-high-emphasis" text="Mobilnummer*" />
                     <VTextField
                       v-model="payee_alias"
+                      type="tel"
                       class="always-show-prefix"
                       :rules="shouldShowStep1Validation ? [requiredValidator, minLengthDigitsValidator(9)] : []"
                       minLength="9"
@@ -272,6 +273,7 @@ const onSubmit = async () => {
                     <VLabel class="mb-1 text-body-2 text-high-emphasis" text="Personnummer*" />
                     <VTextField
                       v-model="payee_ssn"
+                      type="tel"
                       placeholder="Personnummer"
                       :rules="shouldShowStep1Validation ? [requiredValidator, minLengthDigitsValidator(12)] : []"
                       minLength="12"
