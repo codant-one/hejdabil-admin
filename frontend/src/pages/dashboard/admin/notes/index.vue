@@ -1347,8 +1347,8 @@ onBeforeUnmount(() => {
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Är du säker på att du vill radera denna värdering? 
-          All information i anteckningen kommer att försvinna permanent.
+          Du är på väg att flytta denna värdering till papperskorgen. 
+          Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">

@@ -48,8 +48,12 @@ class Agreement extends Model
     }
 
     /**** Relationship ****/
-    public function agreement_type(){
+    public function agreement_type() {
         return $this->belongsTo(AgreementType::class, 'agreement_type_id', 'id');
+    }
+
+    public function payout() {
+        return $this->belongsTo(Payout::class, 'payout_id', 'id');
     }
 
     public function guaranty_type(){

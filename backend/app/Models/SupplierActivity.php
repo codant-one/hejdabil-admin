@@ -67,18 +67,18 @@ class SupplierActivity extends Model
         $query->orderByRaw('(IFNULL('. $orderByField .', id)) '. $orderBy);
     }
 
-    public function scopeApplyFilters($query, array $filters) {
+    public function scopeApplyFilters($query, array $filters, bool $filterSupplier = true) {
         $filters = collect($filters);
 
-        if ($filters->get('supplier_id') !== null) {
-            $query->where('supplier_id', $filters->get('supplier_id'));
-        } else if(Auth::check() && Auth::user()->getRoleNames()[0] === 'Supplier') {
-            $query->where('supplier_id', Auth::user()->supplier->id);
-        } else if(Auth::check() && Auth::user()->getRoleNames()[0] === 'User') {
-            $query->where('supplier_id', Auth::user()->supplier->boss_id);
-        } //else {
-        //     $query->where('supplier_id', null);
-        // }
+        if ($filterSupplier) {
+            if ($filters->get('supplier_id') !== null) {
+                $query->where('supplier_id', $filters->get('supplier_id'));
+            } else if(Auth::check() && Auth::user()->getRoleNames()[0] === 'Supplier') {
+                $query->where('supplier_id', Auth::user()->supplier->id);
+            } else if(Auth::check() && Auth::user()->getRoleNames()[0] === 'User') {
+                $query->where('supplier_id', Auth::user()->supplier->boss_id);
+            }
+        }
 
         if ($filters->get('user_id') !== null) {
             $query->where('user_id', $filters->get('user_id'));

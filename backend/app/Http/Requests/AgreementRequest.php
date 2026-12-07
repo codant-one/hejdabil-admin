@@ -29,7 +29,8 @@ class AgreementRequest extends FormRequest
         $rules = [
             'agreement_type_id'  => [
                 'required'
-            ]
+            ],
+            'payout_id' => ['nullable', 'integer', 'min:1'],
         ];
 
 
@@ -39,7 +40,9 @@ class AgreementRequest extends FormRequest
     public function messages()
     {
         return [
-            'agreement_type_id.required' => 'Avtalet typ är obligatoriskt'
+            'agreement_type_id.required' => 'Avtalet typ är obligatoriskt',
+            'payout_id.integer' => 'Ogiltig Swish-betalning.',
+            'payout_id.min' => 'Ogiltig Swish-betalning.',
         ];
     }
 

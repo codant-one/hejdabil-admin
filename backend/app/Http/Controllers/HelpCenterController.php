@@ -17,7 +17,7 @@ class HelpCenterController extends Controller
 {
     public function __construct()
     {
-        $this->middleware(PermissionMiddleware::class . ':view help-center|administrator')->only(['index', 'categories', 'category', 'video']);
+        $this->middleware(PermissionMiddleware::class . ':view help-center|administrator')->only(['index', 'categories', 'category', 'video', 'availability']);
     }
 
     /**
@@ -190,5 +190,21 @@ class HelpCenterController extends Controller
             ->withCount(['videos' => $activeVideos])
             ->get();
        
+    }
+
+    public function availability(): JsonResponse
+    {
+        try {
+            return response()->json([
+                'success' => true,
+                'data' => ['hasHelpVideos' => HelpVideo::exists()],
+            ]);
+        } catch (\Illuminate\Database\QueryException $ex) {
+            return response()->json([
+                'success' => false,
+                'message' => 'database_error',
+                'exception' => $ex->getMessage(),
+            ], 500);
+        }
     }
 }

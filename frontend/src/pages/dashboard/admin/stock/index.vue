@@ -502,6 +502,11 @@ const seeAgreement = agreementData => {
   router.push({ name : 'dashboard-admin-agreements', query: { file_id: agreementData.id } })
 }
 
+const payoutDetailRoute = payoutId => ({
+  name: 'dashboard-admin-payouts',
+  query: { payout_id: payoutId },
+})
+
 const seeClient = clientData => {
   router.push({ name : 'dashboard-admin-clients-id', params: { id: clientData.id } })
 }
@@ -1336,6 +1341,15 @@ onBeforeUnmount(() => {
                     </template>
                     <VListItemTitle>Visa</VListItemTitle>
                   </VListItem>
+                  <VListItem
+                    v-if="vehicle.payout_id && $can('view', 'payouts')"
+                    :to="payoutDetailRoute(vehicle.payout_id)"
+                  >
+                    <template #prepend>
+                      <VIcon icon="custom-swish" size="24" class="mr-2" />
+                    </template>
+                    <VListItemTitle>Visa Swish</VListItemTitle>
+                  </VListItem>
                   <VListItem 
                     v-if="$can('edit', 'stock')" 
                     @click="sellVehicle(vehicle)"
@@ -1776,8 +1790,8 @@ onBeforeUnmount(() => {
         </div>
       </VCardText>
       <VCardText class="dialog-text">
-        Du är på väg att permanent radera <strong>{{ selectedVehicle.reg_num }}</strong> från ditt lager.
-        Denna åtgärd kan inte ångras.
+        Du är på väg att flytta <strong>{{ selectedVehicle.reg_num }}</strong> från ditt lager till papperskorgen. 
+        Händelsen loggas och objektet kan återställas vid behov.
       </VCardText>
 
       <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
@@ -1819,7 +1833,7 @@ onBeforeUnmount(() => {
       </VCardText>
       <VCardText class="dialog-text text-center">
         Bilen du försöker ta bort har aktiva eller sparade avtal kopplade till sig. 
-        Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort permanent.
+        Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort.
       </VCardText>
       <VCardText v-if="vehicleAgreements.length" class="dialog-text mt-4">
         <div class="font-weight-medium mb-2">Avtal kopplade till fordonet:</div>
@@ -1953,6 +1967,16 @@ onBeforeUnmount(() => {
   >
     <VCard>
       <VList>
+        <VListItem
+          v-if="selectedVehicleForAction.payout_id && $can('view', 'payouts')"
+          :to="payoutDetailRoute(selectedVehicleForAction.payout_id)"
+          @click="isMobileActionDialogVisible = false"
+        >
+          <template #prepend>
+            <VIcon icon="custom-swish" size="24" />
+          </template>
+          <VListItemTitle>Visa Swish</VListItemTitle>
+        </VListItem>
         <VListItem
           v-if="$can('edit', 'stock')"
           @click="sellVehicle(selectedVehicleForAction); isMobileActionDialogVisible = false;"

@@ -2,7 +2,7 @@
 
 import { useDisplay } from "vuetify";
 import { useMobilePaginationScroll } from '@/@core/composable/useMobilePaginationScroll'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useClientsStores } from '@/stores/useClients'
 import { usePayoutsStores } from '@/stores/usePayouts'
 import { useConfigsStores } from '@/stores/useConfigs'
@@ -38,6 +38,7 @@ const configsStores = useConfigsStores()
 const ability = useAppAbility()
 const emitter = inject("emitter")
 const route = useRoute()
+const router = useRouter()
 
 const payouts = ref([])
 const searchQuery = ref('')
@@ -79,6 +80,7 @@ const newlyCreatedPayout = ref(null)
 const payoutReceiptRef = ref(null)
 const payoutReceiptMobileRef = ref(null)
 const isAutoGeneratingReceipt = ref(false)
+const isOpeningPurchaseAgreement = ref(false)
 const date = ref(null)
 const selectedExportType = ref(null)
 const isExportTypeMenuVisible = ref(false)
@@ -367,6 +369,58 @@ const PAYOUT_STATE_NAMES = {
 }
 
 const getPayoutStateId = payout => payout?.payout_state_id ?? payout?.state?.id ?? null
+
+const canCreatePurchaseAgreement = payout => {
+  if (getPayoutStateId(payout) !== 4 || payout.has_purchase_agreement || !ability.can('create', 'agreements'))
+    return false
+
+  if (role.value === 'Supplier')
+    return payout.supplier_id === userData.value?.supplier?.id
+
+  if (role.value === 'User')
+    return payout.supplier_id === userData.value?.supplier?.boss_id
+
+  return payout.supplier_id === null
+}
+
+const purchaseAgreementRoute = agreement => ({
+  name: 'dashboard-admin-agreements',
+  query: { file_id: agreement.id },
+})
+
+const createPurchaseAgreement = async payout => {
+  if (isOpeningPurchaseAgreement.value || !canCreatePurchaseAgreement(payout))
+    return
+
+  isOpeningPurchaseAgreement.value = true
+  const routeName = 'dashboard-admin-agreements-purchase'
+  payoutsStores.purchaseAgreementPrefill = {
+    payoutId: payout.id,
+    plate: payout.message,
+    personNumber: payout.payee_ssn,
+    mobileNumber: payout.payee_alias,
+    amount: payout.amount,
+  }
+
+  try {
+    const failure = await router.push({
+      name: routeName,
+      query: { from: 'payout' },
+    })
+
+    if (failure)
+      throw failure
+
+    if (router.currentRoute.value.name !== routeName)
+      throw new Error('Navigation did not reach the purchase agreement')
+  } catch (error) {
+    payoutsStores.purchaseAgreementPrefill = null
+    console.error('Error opening purchase agreement:', error)
+    showErrorMessage('Inköpsavtalet kunde inte öppnas.')
+  } finally {
+    isOpeningPurchaseAgreement.value = false
+  }
+}
 
 const hasReceiptImage = payout => !!payout?.image
 
@@ -1738,6 +1792,7 @@ const onDatePickerUpdate = value => {
             <th scope="col" class="text-center"> Personnummer </th>
             <th scope="col" class="text-center"> Mobilnummer </th>
             <th scope="col" class="text-center"> Belopp </th>
+            <th scope="col" class="text-center"> Inköpsavtal </th>
             <th scope="col" v-if="(role === 'SuperAdmin' || role === 'Administrator')"> Leverantör </th>
             <th scope="col" class="text-center"> Status </th>
             <th scope="col"> Skapad av </th>
@@ -1755,6 +1810,16 @@ const onDatePickerUpdate = value => {
             <td class="text-center"> {{ payout.payee_ssn ?? ''}} </td>
             <td class="text-center"> +{{ payout.payee_alias ?? ''}} </td>
             <td class="text-center"> {{ formatNumber(payout.amount ?? 0) }} kr</td>
+            <td class="text-center">
+              <RouterLink
+                v-if="payout.purchase_agreement && $can('view', 'agreements')"
+                :to="purchaseAgreementRoute(payout.purchase_agreement)"
+                class="font-weight-medium text-aqua"
+              >
+                {{ payout.purchase_agreement.agreement_id }}
+              </RouterLink>
+              <span v-else>{{ payout.purchase_agreement?.agreement_id ?? '-' }}</span>
+            </td>
             <td style="width: 1%; white-space: nowrap" v-if="(role === 'SuperAdmin' || role === 'Administrator')">
               <VTooltip
                 v-if="payout.supplier && getPayoutSupplierDisplayText(payout).length > payoutSupplierMaxLength"
@@ -1843,6 +1908,16 @@ const onDatePickerUpdate = value => {
                       <VIcon icon="custom-eye" size="24" />
                     </template>
                     <VListItemTitle>Visa detaljer</VListItemTitle>
+                  </VListItem>
+                  <VListItem
+                    v-if="canCreatePurchaseAgreement(payout)"
+                    :disabled="isOpeningPurchaseAgreement"
+                    @click="createPurchaseAgreement(payout)"
+                  >
+                    <template #prepend>
+                      <VIcon icon="custom-contract" size="24" />
+                    </template>
+                    <VListItemTitle>Skapa inköpsavtal</VListItemTitle>
                   </VListItem>
                   <VListItem
                     v-if="$can('edit','payouts') && payout.state.id === 4 && (role === 'Supplier' || role === 'User')"
@@ -1956,6 +2031,19 @@ const onDatePickerUpdate = value => {
                 <div class="expansion-panel-item-value">
                   +{{ payout.payee_alias ?? "" }}
                 </div>
+              </div>
+            </div>
+            <div class="mb-6">
+              <div class="expansion-panel-item-label">Inköpsavtal</div>
+              <div class="expansion-panel-item-value">
+                <RouterLink
+                  v-if="payout.purchase_agreement && $can('view', 'agreements')"
+                  :to="purchaseAgreementRoute(payout.purchase_agreement)"
+                  class="font-weight-medium text-aqua"
+                >
+                  {{ payout.purchase_agreement.agreement_id }}
+                </RouterLink>
+                <span v-else>{{ payout.purchase_agreement?.agreement_id ?? '-' }}</span>
               </div>
             </div>
             <div class="mb-6">
@@ -2378,6 +2466,16 @@ const onDatePickerUpdate = value => {
               <VIcon icon="custom-eye" size="24" />
             </template>
             <VListItemTitle>Visa detaljer</VListItemTitle>
+          </VListItem>
+          <VListItem
+            v-if="canCreatePurchaseAgreement(selectedPayoutForAction)"
+            :disabled="isOpeningPurchaseAgreement"
+            @click="createPurchaseAgreement(selectedPayoutForAction); isMobileActionDialogVisible = false;"
+          >
+            <template #prepend>
+              <VIcon icon="custom-contract" size="24" />
+            </template>
+            <VListItemTitle>Skapa inköpsavtal</VListItemTitle>
           </VListItem>
           <VListItem
             v-if="$can('edit','payouts') && selectedPayoutForAction.state.id === 4 && (role === 'Supplier' || role === 'User')"

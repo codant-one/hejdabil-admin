@@ -422,7 +422,7 @@ const downloadCSV = async () => {
     let data = {
       ID: element.id,
       NAMN: element.name,
-      MÄRKE: element.brand.name ?? ''
+      MÄRKE: element.brand?.name ?? ''
     }
           
     dataArray.push(data)
@@ -656,7 +656,7 @@ onBeforeUnmount(() => {
             <td>
               <div class="d-flex align-center gap-x-4">
                 <VAvatar
-                  v-if="model.brand.logo"
+                  v-if="model.brand?.logo"
                   size="38"
                   variant="tonal"
                   rounded
@@ -672,8 +672,8 @@ onBeforeUnmount(() => {
                     <VIcon size="x-large" icon="custom-picture" />
                 </VAvatar>
                 <div class="d-flex flex-column">
-                  <span class="text-body-1 font-weight-medium text-high-emphasis">{{ model.brand.name }}</span>
-                  <span class="text-body-2 cursor-pointer" @click="seeUrl(model.brand)">{{ model.brand.url }}</span>
+                  <span class="text-body-1 font-weight-medium text-high-emphasis">{{ model.brand?.name }}</span>
+                  <span v-if="model.brand?.url" class="text-body-2 cursor-pointer" @click="seeUrl(model.brand)">{{ model.brand.url }}</span>
                 </div>
               </div>
             </td>
@@ -764,7 +764,7 @@ onBeforeUnmount(() => {
                 <div class="expansion-panel-item-value">
                   <div class="d-flex align-center w-100">
                     <VAvatar
-                      v-if="model.brand.logo"
+                      v-if="model.brand?.logo"
                       size="38"
                       variant="tonal"
                       class="me-3"
@@ -783,8 +783,8 @@ onBeforeUnmount(() => {
                     </VAvatar>
 
                     <div class="d-flex flex-column gap-1">
-                      <span class="text-aqua">{{ model.brand.name }}</span>
-                      <span class="text-neutral-3" @click="seeUrl(model.brand)">
+                      <span class="text-aqua">{{ model.brand?.name }}</span>
+                      <span v-if="model.brand?.url" class="text-neutral-3" @click="seeUrl(model.brand)">
                         {{ model.brand.url }}
                       </span>
                     </div>
@@ -899,8 +899,8 @@ onBeforeUnmount(() => {
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att permanent radera <strong>{{ selectedModel.name }}</strong>.
-        Denna åtgärd kan inte ångras.
+          Du är på väg att flytta <strong>{{ selectedModel.name }}</strong> till papperskorgen. 
+          Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">

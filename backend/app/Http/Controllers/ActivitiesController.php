@@ -82,7 +82,8 @@ class ActivitiesController extends Controller
                                     'action',
                                     'date_from',
                                     'date_to',
-                                ])
+                                ]),
+                                $request->action !== 'delete'
                             )
                             ->where(function ($activitiesQuery) {
                                     $activitiesQuery
@@ -94,6 +95,10 @@ class ActivitiesController extends Controller
                                     ->orWhereRaw("JSON_EXTRACT(metadata, '$.old_values') <> JSON_EXTRACT(metadata, '$.new_values')");
                             });
 
+
+            if ($request->action === 'delete') {
+                $this->applyTrashSupplierScope($query);
+            }
 
             $this->applyPermissionFilters($query);
 
@@ -350,9 +355,9 @@ class ActivitiesController extends Controller
             ->where('action_type', 'LIKE', '%delete%')
             ->where('entity_type', '!=', 'trash')
             ->where('state_id', TrashService::STATE_ACTIVE)
-            ->applyFilters([]) // Suppliers and their team only get their own records
             ->orderByDesc('id');
 
+        $this->applyTrashSupplierScope($query);
         $this->trash()->applyTrashedEntityFilter($query);
         $this->applyPermissionFilters($query);
 
@@ -360,35 +365,44 @@ class ActivitiesController extends Controller
     }
 
     /**
-     * Suppliers and their team can only act on their own records, the same scope
-     * the listing applies. Other roles are limited by the permission middleware.
+     * Restrict trash operations to the same supplier scope as the listing.
      */
     private function canManageTrashActivity(SupplierActivity $activity): bool
     {
         $user = Auth::user();
 
-        if ($user->hasAnyRole(['SuperAdmin', 'Administrator'])) {
-            return true;
-        }
-
-        if (!$user->hasAnyRole(['Supplier', 'User'])) {
-            return true;
-        }
-
         $supplierId = $this->getCurrentSupplierId();
 
-        return (int) $activity->supplier_id === $supplierId;
+        if ($user->hasAnyRole(['Supplier', 'User'])) {
+            return $supplierId !== null && (int) $activity->supplier_id === $supplierId;
+        }
+
+        return $activity->supplier_id === null;
     }
 
-    private function getCurrentSupplierId(): int
+    private function applyTrashSupplierScope($query): void
     {
         $user = Auth::user();
-        $role = $user->getRoleNames()[0] ?? null;
+        $supplierId = $this->getCurrentSupplierId();
+
+        if (!$user || ($user->hasAnyRole(['Supplier', 'User']) && $supplierId === null)) {
+            $query->whereRaw('1 = 0');
+        } elseif ($supplierId === null) {
+            $query->whereNull('supplier_id');
+        } else {
+            $query->where('supplier_id', $supplierId);
+        }
+    }
+
+    private function getCurrentSupplierId(): ?int
+    {
+        $user = Auth::user();
+        $role = $user?->getRoleNames()[0] ?? null;
 
         return match ($role) {
             'Supplier' => $user?->supplier?->id,
             'User' => $user?->supplier?->boss_id,
-            default => $user?->supplier?->id,
+            default => null,
         };
     }
 
