@@ -150,6 +150,9 @@ class PermissionSeeder extends Seeder
             ['name' => 'edit help-videos', 'label' => 'Redigera'],
             ['name' => 'delete help-videos', 'label' => 'Ta bort'],
             ['name' => 'view help-center', 'label' => 'Visa'],
+
+            //contact
+            ['name' => 'view contact', 'label' => 'Visa'],
         ]; 
 
         // Skapa or update permissions
@@ -224,6 +227,7 @@ class PermissionSeeder extends Seeder
             'view help-categories', 'create help-categories', 'edit help-categories', 'delete help-categories', //help-categories
             'view help-videos', 'create help-videos', 'edit help-videos', 'delete help-videos', //help-videos
             'view help-center', //help-center
+            'view contact', //contact
         ];
 
         // Assign specific permissions to the Administrator

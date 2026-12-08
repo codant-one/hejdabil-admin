@@ -81,6 +81,13 @@ export default [
     to: 'dashboard-admin-notes',  
     action: 'view', 
     subject: 'notes'
+  },
+  { 
+    title: 'Kontoarkiv', 
+    icon: {icon: 'custom-dokument-ilager'}, 
+    to: 'dashboard-admin-contacts',  
+    action: 'view', 
+    subject: 'contacts'
   }
 ]
   

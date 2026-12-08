@@ -51,7 +51,8 @@ use App\Http\Controllers\{
     AlertController,
     HelpCategoryController,
     HelpVideoController,
-    HelpCenterController
+    HelpCenterController,
+    ArchivedContactController
 };
 
 use App\Http\Controllers\Services\{
@@ -143,6 +144,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
     Route::apiResource('help-categories', HelpCategoryController::class);
     Route::apiResource('help-videos', HelpVideoController::class);
     Route::apiResource('help-center', HelpCenterController::class)->only(['index']);
+    Route::apiResource('contacts', ArchivedContactController::class);
 
     /* DASHBOARD */
     Route::group(['prefix' => 'dashboard'], function () {
