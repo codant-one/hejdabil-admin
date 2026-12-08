@@ -191,6 +191,7 @@ const onSubmit = async () => {
     persistent
     :scrim="windowWidth < 1024 ? false : true"
     :scrollable="windowWidth >= 1024"
+    class="payout-dialog"
     :class="windowWidth >= 1024 ? 'action-dialog' : 'action-dialog dialog-fullscreen payout-dialog-mobile'"
     :transition="windowWidth < 1024 ? 'dialog-bottom-transition' : undefined"
     @update:model-value="val => emit('update:isDialogOpen', val)"
@@ -199,7 +200,7 @@ const onSubmit = async () => {
     <VBtn
       icon
       class="btn-ghost close-btn"
-      :class="windowWidth >= 1024 ? 'me-5' : ''"
+      :class="windowWidth >= 1024 ? 'me-5' : 'me-2'"
       @click="closeDialog"
     >
       <VIcon size="16" icon="custom-close" />
@@ -211,10 +212,10 @@ const onSubmit = async () => {
       @submit.prevent="onSubmit"
     >
       <VCard :class="windowWidth < 1024 ? 'h-100 d-flex flex-column' : ''">
-        <VCardText 
+        <VCardText
           class="dialog-title-box flex-row"
           :class="[
-            windowWidth < 1024 ? 'mb-2 pb-2 flex-0' : '',
+            windowWidth < 1024 ? 'pb-2 flex-0' : '',
             windowWidth < 1024 && (props.payoutData && Object.keys(props.payoutData).length > 0) ? 'gap-modal' : ''
           ]">
           <VIcon size="32" icon="custom-surface" class="action-icon" />
@@ -222,16 +223,16 @@ const onSubmit = async () => {
              {{ getTitle }}
           </div>
         </VCardText>
-        <VDivider :class="windowWidth < 1024 ? '' : 'd-none'"/>
-
-        <VCardText class="dialog-text pe-0" :class="windowWidth < 1024 ? 'mb-2 pb-2 flex-0' : ''">
+        <VCardText class="dialog-text pe-0 payout-dialog-subtitle" :class="windowWidth < 1024 ? 'pb-2' : ''">
           Överför pengar till dina kunder via Swish
         </VCardText>
 
-        <VCardText 
-          :class="windowWidth < 1024 ? '' : 'dialog-text mt-2'"
-          :style="windowWidth < 1024 ? 'overflow-y: auto; overflow-x: hidden;' : undefined"
-        >
+        <VDivider :class="windowWidth < 1024 ? '' : 'd-none'"/>
+
+        <div class="payout-dialog-content">
+          <VCardText
+            :class="windowWidth < 1024 ? 'pt-2' : 'dialog-text mt-2'"
+          >
           <!-- Stepper Header -->
           <VTabs 
             v-model="currentStep" 
@@ -259,6 +260,7 @@ const onSubmit = async () => {
                     <VLabel class="mb-1 text-body-2 text-high-emphasis" text="Mobilnummer*" />
                     <VTextField
                       v-model="payee_alias"
+                      type="tel"
                       class="always-show-prefix"
                       :rules="shouldShowStep1Validation ? [requiredValidator, minLengthDigitsValidator(9)] : []"
                       minLength="9"
@@ -271,6 +273,7 @@ const onSubmit = async () => {
                     <VLabel class="mb-1 text-body-2 text-high-emphasis" text="Personnummer*" />
                     <VTextField
                       v-model="payee_ssn"
+                      type="tel"
                       placeholder="Personnummer"
                       :rules="shouldShowStep1Validation ? [requiredValidator, minLengthDigitsValidator(12)] : []"
                       minLength="12"
@@ -311,7 +314,7 @@ const onSubmit = async () => {
                   </span>
                   <VDivider />
                   <span class="mb-2 d-flex justify-between mt-2 text-neutral-3">
-                    Mobilnummer: <strong class="text-black">+{{ payee_alias }}</strong>
+                    Mobilnummer: <strong class="text-black">+46{{ payee_alias }}</strong>
                   </span>
                   <VDivider />
                   <span class="mb-2 d-flex justify-between mt-2 text-neutral-3">
@@ -375,7 +378,8 @@ const onSubmit = async () => {
               Bekräfta betalning
             </VBtn>
           </VCardText>
-        </VCardText>
+          </VCardText>
+        </div>
       </VCard>
     </VForm>
   </VDialog>
@@ -383,11 +387,46 @@ const onSubmit = async () => {
 
 <style lang="scss">
 
+  .payout-dialog .dialog-title-box,
+  .payout-dialog .payout-dialog-subtitle {
+    flex: 0 0 auto !important;
+  }
+
   .payout-dialog-mobile .dialog-title-box {
     height: auto;
     min-height: 0;
-    margin-bottom: 0;
     align-items: center;
+  }
+
+  .payout-dialog .v-overlay__content > .v-form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  .payout-dialog-mobile .v-overlay__content > .v-form {
+    height: 100%;
+  }
+
+  .payout-dialog .v-overlay__content > .v-form > .v-card {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .payout-dialog-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   .gap-modal {

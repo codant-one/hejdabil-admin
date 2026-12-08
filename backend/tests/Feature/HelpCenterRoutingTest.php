@@ -9,6 +9,18 @@ use Tests\TestCase;
 
 class HelpCenterRoutingTest extends TestCase
 {
+    public function test_availability_endpoint_routes_to_the_availability_action(): void
+    {
+        $route = Route::getRoutes()->match(Request::create('/api/help-center/availability', 'GET'));
+
+        $this->assertSame(HelpCenterController::class.'@availability', $route->getActionName());
+        $this->assertContains('jwt', $route->gatherMiddleware());
+        $this->assertContains(
+            \Spatie\Permission\Middlewares\PermissionMiddleware::class.':view help-center|administrator',
+            $route->gatherMiddleware()
+        );
+    }
+
     public function test_video_endpoint_routes_to_the_video_action(): void
     {
         $route = Route::getRoutes()->match(Request::create('/api/help-center/video/tutorial-2', 'GET'));
@@ -25,7 +37,7 @@ class HelpCenterRoutingTest extends TestCase
 
         foreach (Route::getRoutes() as $route) {
             if ($route->getControllerClass() === HelpCenterController::class) {
-                $this->assertContains($route->getActionMethod(), ['index', 'categories', 'category', 'video']);
+                $this->assertContains($route->getActionMethod(), ['index', 'categories', 'category', 'video', 'availability']);
             }
         }
     }

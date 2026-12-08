@@ -48,6 +48,7 @@ use App\Models\UserDetails;
 use App\Models\Config;
 use App\Models\Notification;
 use App\Models\Setting;
+use App\Models\Payout;
 
 class AgreementController extends Controller
 {
@@ -149,7 +150,49 @@ class AgreementController extends Controller
         try {
 
             return DB::transaction(function () use ($request) {
+                $payout = null;
+                if ($request->filled('payout_id')) {
+                    $user = $request->user();
+                    $supplierId = match ($user->getRoleNames()->first()) {
+                        'Supplier' => $user->supplier->id,
+                        'User' => $user->supplier->boss_id,
+                        default => null,
+                    };
+
+                    $payout = (int) $request->agreement_type_id === 2
+                        ? Payout::where('supplier_id', $supplierId)
+                            ->where('payout_state_id', 4)
+                            ->lockForUpdate()
+                            ->find($request->payout_id)
+                        : null;
+
+                    if (!$payout) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Endast en slutförd Swish-betalning kan kopplas till ett inköpsavtal.',
+                        ], 422);
+                    }
+
+                    if ($payout->purchaseAgreement()->withTrashed()->exists()) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Swish-betalningen har redan ett inköpsavtal.',
+                        ], 409);
+                    }
+
+                    $request->merge(['supplier_id' => $supplierId]);
+                }
+
                 $agreement = Agreement::createAgreement($request);
+
+                if ($payout) {
+                    $agreement->payout()->associate($payout);
+                    $agreement->save();
+
+                    $vehicle = Vehicle::findOrFail($request->vehicle_id);
+                    $vehicle->payout()->associate($payout);
+                    $vehicle->save();
+                }
 
                 // Create initial token with 'created' status when document is created
                 $signingToken = Str::uuid()->toString();

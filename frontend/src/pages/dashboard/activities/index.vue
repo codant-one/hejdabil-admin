@@ -15,7 +15,7 @@ import ExportDateMenu from '@/components/common/ExportDateMenu.vue'
 import refreshAvatar from "@/assets/images/avatars/refresh-2.svg";
 
 // Activities without a user were created by a scheduled command
-const SYSTEM_USER_NAME = 'Automatisk rensning'
+const SYSTEM_USER_NAME = 'Automatisk radering'
 
 const activitiesStore = useActivitiesStore()
 const emitter = inject('emitter')
@@ -978,6 +978,10 @@ function resolveActivityActionKey(actionType) {
 
 function getActivityEventLabel(activity) {
   const actionKey = resolveActivityActionKey(activity?.action_type)
+
+  if (activity?.entity_type === 'trash' && actionKey === 'delete')
+    return 'Papperskorg (Permanent borttaget)'
+
   const actionLabel = actionKey
     ? activityActionLabels[actionKey]
     : activity?.description || 'aktivitet'
@@ -1533,7 +1537,7 @@ onBeforeUnmount(() => {
       </div>
 
       <VExpansionPanels
-        class="expansion-panels pt-4"
+        class="expansion-panels pt-4 activity-expansion"
         v-if="displayActivities.length && $vuetify.display.smAndDown && mode === 'Lista'"
       >
         <VExpansionPanel v-for="activity in displayActivities" :key="activity.id" class="px-3">
@@ -1542,7 +1546,7 @@ onBeforeUnmount(() => {
             expand-icon="custom-chevron-down"
             class="p-0"
           >
-            <span class="order-id">
+            <span class="order-id" style="width: 38px !important;">
               <VAvatar
                 variant="outlined"
                 size="38"
@@ -1564,12 +1568,12 @@ onBeforeUnmount(() => {
                 />
               </VAvatar>
             </span>
-            <div class="order-title-box px-1">
-              <span class="title-panel">
+            <div class="order-title-box ps-1 pe-0">
+              <span class="title-panel-activities">
                 {{ activity.eventLabel }}
               </span>
               <div class="gap-2 title-organization">
-                <span>
+                <span style="font-size: 13px;">
                  {{ activity.userName }} - {{ activity.createdAtLabel }}
                 </span>
               </div>
@@ -2158,12 +2162,18 @@ onBeforeUnmount(() => {
     border: 1px solid #E7E7E7 !important;
   }
 
-  .title-panel{
+  .title-panel-activities {
     font-weight: 600;
-    font-size: 14px;
+    font-size: 13px;
     line-height: 16px;
     letter-spacing: 0;
     color: #454545;
+  }
+  
+  .activity-expansion .v-expansion-panel-title__icon, 
+  .activity-expansion .v-expansion-panel-title__icon svg {
+    width: 18px;
+    height: 18px;
   }
 
   .activity-expansion-pill {
@@ -2976,7 +2986,7 @@ onBeforeUnmount(() => {
     }
 
     .page-activities {
-        margin-top: 110px;
+        margin-top: 80px;
         background: linear-gradient(90deg, #EAFFF1 0%, #EAFFF8 50%, #ECFFFF 100%);
 
         @media (max-width: 1023px) { 
@@ -3016,7 +3026,7 @@ onBeforeUnmount(() => {
       }
 
       .activity-card-title {
-        font-size: 14px;
+        font-size: 13px;
       }
       .activity-card-subtitle {
         font-size: 12px;

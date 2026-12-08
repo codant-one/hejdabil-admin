@@ -89,6 +89,11 @@ class Vehicle extends Model
         return $this->belongsTo(Supplier::class, 'supplier_id', 'id');
     }
 
+    public function payout()
+    {
+        return $this->belongsTo(Payout::class, 'payout_id', 'id');
+    }
+
     public function state(){
         return $this->belongsTo(State::class, 'state_id', 'id');
     }

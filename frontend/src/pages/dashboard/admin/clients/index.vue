@@ -1426,7 +1426,7 @@ onBeforeUnmount(() => {
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att permanent radera "{{ selectedClient.fullname }}". All
+          Du är på väg att radera "{{ selectedClient.fullname }}". All
           associerad data kommer att försvinna och åtgärden kan inte ångras.
         </VCardText>
 
