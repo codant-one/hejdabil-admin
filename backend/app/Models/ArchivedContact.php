@@ -12,6 +12,11 @@ class ArchivedContact extends Model
 
     protected $guarded = [];
 
+    /** Relationships */
+    public function files() {
+        return $this->hasMany(ArchivedContactFile::class);
+    }
+
     /**** Scopes ****/
     public function scopeWhereSearch($query, $search) {
         $query->where('full_name', 'LIKE', '%' . $search . '%')

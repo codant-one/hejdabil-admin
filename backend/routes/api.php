@@ -386,6 +386,10 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
         Route::post('trash/restore/{id}', [ActivitiesController::class, 'restoreItem'])->name('activities.trash.restore');
         Route::delete('trash/empty', [ActivitiesController::class, 'emptyTrash'])->name('activities.trash.empty');
     });
+
+    //Contacts Files
+    Route::get('archived-contacts/{id}/files', [ArchivedContactController::class, 'files']);
+    Route::post('archived-contacts/downloadZip', [ArchivedContactController::class, 'downloadZip']);
 });
 
 //Public Endpoints
