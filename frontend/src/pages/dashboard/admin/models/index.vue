@@ -884,7 +884,7 @@ onBeforeUnmount(() => {
         
       <VBtn
         icon
-        class="btn-white close-btn"
+        class="btn-transparent close-btn"
         @click="isConfirmDeleteDialogVisible = !isConfirmDeleteDialogVisible"
       >
         <VIcon size="16" icon="custom-close" />
@@ -895,7 +895,7 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Radera modell?
+            Flytta modell till papperskorgen?
           </div>
         </VCardText>
         <VCardText class="dialog-text">
@@ -910,7 +910,7 @@ onBeforeUnmount(() => {
               Avbryt
           </VBtn>
           <VBtn class="btn-gradient" @click="removeModel">
-              Ja, radera modell
+              Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>

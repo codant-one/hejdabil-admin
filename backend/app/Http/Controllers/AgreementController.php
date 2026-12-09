@@ -104,6 +104,7 @@ class AgreementController extends Controller
                             'orderByField',
                             'orderBy',
                             'supplier_id',
+                            'client_id',
                             'status',
                             'agreement_type_id',
                             'date_from',

@@ -1422,19 +1422,19 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Är du säker på att du vill radera kunden?
+            Vill du flytta kunden till papperskorgen?
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att radera "{{ selectedClient.fullname }}". All
-          associerad data kommer att försvinna och åtgärden kan inte ångras.
+          Du är på väg att flytta <strong>{{ selectedClient.fullname }}</strong> till papperskorgen. 
+          Du kan återställa kunden inom 30 dagar. Därefter raderas kunden permanent och åtgärden kan inte ångras.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
           <VBtn class="btn-light" @click="isConfirmDeleteDialogVisible = false">
             Avbryt
           </VBtn>
-          <VBtn class="btn-gradient" @click="removeClient"> Ja, radera </VBtn>
+          <VBtn class="btn-gradient" @click="removeClient"> Flytta till papperskorgen </VBtn>
         </VCardText>
       </VCard>
     </VDialog>

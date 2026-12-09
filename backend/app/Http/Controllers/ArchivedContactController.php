@@ -17,7 +17,7 @@ class ArchivedContactController extends Controller
 {
     public function __construct()
     {
-        $this->middleware(PermissionMiddleware::class . ':view contact|administrator')->only(['index']);
+        $this->middleware(PermissionMiddleware::class . ':view contacts|administrator')->only(['index']);
     }
 
     /**

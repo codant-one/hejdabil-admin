@@ -69,6 +69,11 @@ const isMobileActionDialogVisibleAgreement = ref(false);
 const agreements = ref([])
 const totalAgreements = ref(0)
 
+const payoutDetailRoute = payoutId => ({
+  name: 'dashboard-admin-payouts',
+  query: { payout_id: payoutId },
+})
+
 const advisor = ref({
   type: "",
   message: "",
@@ -757,6 +762,35 @@ const getSupplierTruncatedName = (entry, maxLength = supplierMaxLength) => {
 
 const isSupplierDeleted = entry => {
   return !!entry?.supplier?.deleted_at || !!entry?.supplier?.user?.deleted_at;
+};
+
+const deletedAgreementClientLabel = '(Borttagen)';
+const agreementClientMaxLength = 16;
+
+const getAgreementClientName = agreement => {
+  return (agreement?.agreement_client?.client
+    ?? agreement?.agreement_client
+    ?? agreement?.vehicle_client?.client
+    ?? agreement?.vehicle_client)?.fullname ?? '';
+};
+
+const isAgreementClientDeleted = agreement => {
+  return !!(agreement?.agreement_client?.client_id && agreement?.agreement_client?.client?.deleted_at)
+    || !!(agreement?.vehicle_client?.client_id && agreement?.vehicle_client?.client?.deleted_at);
+};
+
+const getAgreementClientDisplayText = agreement => {
+  const name = getAgreementClientName(agreement);
+  return isAgreementClientDeleted(agreement) ? `${name} ${deletedAgreementClientLabel}`.trim() : name;
+};
+
+const getAgreementClientTruncatedName = agreement => {
+  const name = getAgreementClientName(agreement);
+  if (!isAgreementClientDeleted(agreement))
+    return truncateText(name, agreementClientMaxLength);
+
+  const availableLength = agreementClientMaxLength - deletedAgreementClientLabel.length - 1;
+  return name.length > availableLength ? `${name.substring(0, availableLength - 3)}...` : name;
 };
 
 const deletedAgreementCreatorLabel = '(Borttagen)';
@@ -1977,7 +2011,7 @@ onBeforeUnmount(() => {
                         {{ deletedSupplierLabel }}
                       </span>
                     </span>
-                  </td>         
+                  </td>
                   <td class="text-center">  
                     {{ new Date(agreement.created_at).toLocaleString('sv-SE', { 
                         year: 'numeric', 
@@ -2026,7 +2060,7 @@ onBeforeUnmount(() => {
                       </VAvatar>
                       <div class="d-flex flex-column">
                         <span class="font-weight-medium">
-                          {{ agreement.user.name }} {{ agreement.user.last_name ?? "" }}
+                          {{ getAgreementCreatorName(agreement) }}
                         </span>
                         <span class="text-sm text-disabled">
                           <VTooltip 
@@ -2048,7 +2082,7 @@ onBeforeUnmount(() => {
                   <td class="text-center" style="width: 3rem;">      
                     <VMenu>
                       <template #activator="{ props }">
-                        <VBtn v-bind="props" icon variant="text" class="btn-white">
+                        <VBtn v-bind="props" icon variant="text" class="btn-white" :disabled="isAgreementSmsActionVisibilityLoading">
                           <VIcon icon="custom-dots-vertical" size="22" />
                         </VBtn>
                       </template>
@@ -2060,6 +2094,15 @@ onBeforeUnmount(() => {
                             <VIcon icon="custom-eye" size="24" class="mr-2" />
                           </template>
                           <VListItemTitle>Spårare</VListItemTitle>
+                        </VListItem>
+                        <VListItem
+                          v-if="agreement.payout_id && $can('view', 'payouts')"
+                          :to="payoutDetailRoute(agreement.payout_id)"
+                        >
+                          <template #prepend>
+                            <VIcon icon="custom-swish" size="24" class="mr-2" />
+                          </template>
+                          <VListItemTitle>Visa Swish</VListItemTitle>
                         </VListItem>
                         <VListItem 
                           v-if="$can('edit','agreements') && (agreement.token?.signature_status === 'created' || agreement.token?.signature_status === 'cancelled')"
@@ -2095,7 +2138,7 @@ onBeforeUnmount(() => {
                           </template>
                           <VListItemTitle>Visa som PDF</VListItemTitle>
                         </VListItem>
-                        <VListItem v-if="$can('edit','agreements') && agreement.token?.signature_status === 'signed'"
+                        <VListItem v-if="$can('view','agreements') && agreement.token?.signature_status === 'signed'"
                           @click="send(agreement)">
                           <template #prepend>
                             <VIcon icon="custom-send" class="mr-2" />
@@ -2547,6 +2590,16 @@ onBeforeUnmount(() => {
     >
       <VCard>
         <VList>
+          <VListItem
+            v-if="selectedAgreementForAction.payout_id && $can('view', 'payouts')"
+            :to="payoutDetailRoute(selectedAgreementForAction.payout_id)"
+            @click="isMobileActionDialogVisibleAgreement = false"
+          >
+            <template #prepend>
+              <VIcon icon="custom-swish" size="24" class="mr-2" />
+            </template>
+            <VListItemTitle>Visa Swish</VListItemTitle>
+          </VListItem>
           <VListItem 
             v-if="$can('edit','agreements') && (selectedAgreementForAction.token?.signature_status === 'created' || selectedAgreementForAction.token?.signature_status === 'cancelled')" 
             @click="openStaticSignatureDialog(selectedAgreementForAction); isMobileActionDialogVisibleAgreement = false;">
@@ -2579,7 +2632,7 @@ onBeforeUnmount(() => {
             </template>
             <VListItemTitle>Visa som PDF</VListItemTitle>
           </VListItem>
-          <VListItem v-if="$can('edit','agreements') && selectedAgreementForAction.token?.signature_status === 'signed'"
+          <VListItem v-if="$can('view','agreements') && selectedAgreementForAction.token?.signature_status === 'signed'"
             @click="send(selectedAgreementForAction); isMobileActionDialogVisibleAgreement = false;">
             <template #prepend>
               <VIcon icon="custom-send" class="mr-2" />
@@ -2628,20 +2681,21 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Ta bort avtal
+            Flytta avtal till papperskorgen?
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Är du säker på att du vill radera kontraktet för fordonet
+          Du är på väg att flytta avtalet för fordonet
           <strong>
-            #{{ selectedAgreement.agreement_type_id === 4 ?
+            {{ selectedAgreement.agreement_type_id === 4 ?
                 selectedAgreement.offer.reg_num : 
                 (selectedAgreement.agreement_type_id === 3 ? 
                   selectedAgreement.commission?.vehicle.reg_num   :
                   selectedAgreement.vehicle_client?.vehicle.reg_num 
                 )                    
             }}
-          </strong>?.
+          </strong> till papperskorgen. 
+          Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
@@ -2651,7 +2705,7 @@ onBeforeUnmount(() => {
               Avbryt
           </VBtn>
           <VBtn class="btn-gradient" @click="deleteAgreement">
-              Acceptera
+              Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>

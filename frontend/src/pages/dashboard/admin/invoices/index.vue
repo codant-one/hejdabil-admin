@@ -811,7 +811,7 @@ onBeforeUnmount(() => {
         
       <VBtn
         icon
-        class="btn-white close-btn"
+        class="btn-transparent close-btn"
         @click="isConfirmDeleteDialogVisible = !isConfirmDeleteDialogVisible"
       >
         <VIcon size="16" icon="custom-close" />
@@ -822,12 +822,13 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-              Ta bort faktura
+              Flytta faktura till papperskorgen?
           </div>
         </VCardText>
 
         <VCardText class="dialog-text">
-          Är du säker att du vill ta bort fakturan <strong>{{ selectedInvoice.name }}</strong>?
+          Du är på väg att flytta <strong>{{ selectedInvoice.name }}</strong> till papperskorgen. 
+          Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
@@ -837,7 +838,7 @@ onBeforeUnmount(() => {
               Avbryt
           </VBtn>
           <VBtn class="btn-gradient" @click="removeInvoice">
-              Acceptera
+              Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>

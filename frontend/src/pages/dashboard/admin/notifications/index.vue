@@ -1016,12 +1016,12 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Ta bort notis
+            Flytta notis till papperskorgen?
           </div>
         </VCardText>
 
         <VCardText class="dialog-text">
-          Är du säker att du vill ta bort notisen <strong>{{ selectedBroadcast.title }}</strong>?
+          Du är på väg att flytta notisen <strong>{{ selectedBroadcast.title }}</strong> till papperskorgen.
           Den tas också bort från alla {{ selectedBroadcast.recipients_count }} mottagares notiser.
         </VCardText>
 
@@ -1030,7 +1030,7 @@ onBeforeUnmount(() => {
             Avbryt
           </VBtn>
           <VBtn class="btn-gradient" :loading="isDeleting" @click="removeBroadcast">
-            Acceptera
+            Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>
