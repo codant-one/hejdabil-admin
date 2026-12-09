@@ -316,6 +316,16 @@ async function fetchData() {
         try {
             if (payoutPrefill) {
                 await prefillFromPayout(payoutPrefill)
+                const swish = paymentTypes.value.find(type => type.name?.trim().toLowerCase() === 'swish')
+                if (swish) {
+                    payment_type_id.value = swish.id
+                } else {
+                    advisor.value = {
+                        type: advisor.value.show ? advisor.value.type : 'warning',
+                        message: [advisor.value.show ? advisor.value.message : '', 'Betalningssättet Swish kunde inte hittas. Välj ett betalningssätt manuellt.'].filter(Boolean).join(' '),
+                        show: true
+                    }
+                }
             } else {
                 advisor.value = {
                     type: 'warning',
