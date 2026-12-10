@@ -104,6 +104,23 @@ async function render(state, sectionCheckboxes = [], permissionCheckboxes = []) 
   return renderToString(app)
 }
 
+test('account archive is available during role creation with only its view permission', async () => {
+  let state
+  const harness = createHarness({
+    allPermissions: async () => ({
+      permissions: state.permissionSections.flatMap(state.getSectionPermissions)
+        .filter(permission => !permission.value.endsWith(' contacts') || permission.value === 'view contacts')
+        .map(permission => ({ name: permission.value, label: `Databas: ${permission.value}` })),
+    }),
+  })
+  state = harness.state
+  await state.fetchData()
+  assert.equal(state.permissionsLoaded.value, true)
+  const checkboxes = []
+  assert.match(await render(state, [], checkboxes), /Kontoarkiv/)
+  assert.deepEqual(checkboxes.filter(item => item.value?.endsWith(' contacts')).map(item => item.value), ['view contacts'])
+})
+
 test('role creation script, template and scoped SCSS compile', async () => {
   assert.deepEqual(errors, [])
   assert.ok(compileScript(descriptor, { id: 'role-create' }).content)

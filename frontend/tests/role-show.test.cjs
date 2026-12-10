@@ -104,6 +104,23 @@ test('role details script, template and SCSS compile', async () => {
   })).errors, [])
 })
 
+test('account archive details load when only view contacts exists', async () => {
+  let state
+  const harness = createHarness({
+    allPermissions: async () => ({
+      permissions: state.permissionSections.flatMap(state.getSectionPermissions)
+        .filter(permission => !permission.value.endsWith(' contacts') || permission.value === 'view contacts')
+        .map(permission => ({ name: permission.value, label: `Databas: ${permission.value}` })),
+    }),
+  })
+  state = harness.state
+  await state.fetchData()
+  assert.equal(state.permissionsLoaded.value, true)
+  const checkboxes = []
+  assert.match(await render(state, checkboxes), /Kontoarkiv/)
+  assert.deepEqual(checkboxes.filter(item => item.value?.endsWith(' contacts')).map(item => item.value), ['view contacts'])
+})
+
 test('details load by ID and every field and checkbox is readonly with no mutation binding', async () => {
   const { state, requestedIds, writes, mount, unmount, listeners } = createHarness()
   await mount()

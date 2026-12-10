@@ -4,11 +4,9 @@ import { ref } from "vue";
 import { useDisplay } from "vuetify";
 import { themeConfig } from '@themeConfig'
 import { useContactsStores } from '@/stores/useContacts'
-import { openExternalLink } from '@/composables/useExternalLink'
-import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
 import { openOrDownloadFile } from '@/composables/useFileDownload'
-import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
-import PresetAvatarImage from "@/components/common/PresetAvatarImage.vue";
+import { avatarText } from '@/@core/utils/formatters'
+import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
 import ContactsApi from '@/api/contacts'
 
 const { width: windowWidth } = useWindowSize();
@@ -31,20 +29,19 @@ const totalFiles = ref(0);
 const files = ref([]);
 const isRequestOngoing = ref(true)
 const isDialogOpen = ref(false)
-const leaveContext = ref(null); // 'mobile' | 'route' | null
 const showSelectedContact = ref(false);
 const selectedContact = ref({})
 const selectedContactType = ref({})
 const selectedFile = ref({})
 const hasLoaded = ref(false);
-const isMobileActionDialogVisible = ref(false);
 
 const types = ref({
-    billings: 'Fakturor',
-    agreements: 'Avtal',
-    documents: 'Signerade dokumen',
-    payouts: 'Swish-utbetalningar'
-  });
+  billings: 'Fakturor',
+  agreements: 'Avtal',
+  documents: 'E-signering',
+  payouts: 'Swish',
+  invoices: 'Fakturahistorik'
+});
 
 const sectionEl = ref(null);
 
@@ -126,6 +123,12 @@ async function fetchData(cleanFilters = false) {
   contacts.value = contactsStores.getContacts
   totalPages.value = contactsStores.last_page
   totalContacts.value = contactsStores.contactsTotalCount
+
+  if (windowWidth.value >= 1024 && !contacts.value.some(contact => contact.id === selectedContact.value.id)) {
+    selectedContact.value = contacts.value[0] ?? {}
+    showSelectedContact.value = contacts.value.length > 0
+    selectedContactType.value = {}
+  }
 
   isRequestOngoing.value = false
   hasLoaded.value = true
@@ -222,7 +225,18 @@ const downloadSelectedZip = async (selContact, type) => {
     const link = document.createElement('a')
 
     link.href = zipUrl
-    link.download = 'files.zip'
+    const sectionName = type === 'documents' ? 'dokument' : types.value[type]
+    const fileName = [selContact.full_name, type ? sectionName : null]
+      .filter(Boolean)
+      .join('-')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+
+    link.download = `${fileName}.zip`
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -324,39 +338,28 @@ onBeforeUnmount(() => {
       {{ advisor.message }}
     </VSnackbar>
 
-    <VCard class="card-fill">
+    <VCard class="card-fill d-flex flex-column">
       <VCardTitle
         v-if="windowWidth >= 1024 || windowWidth < 1024 && !showSelectedContact && Object.keys(selectedContactType).length <= 0"
-        class="d-flex gap-6 justify-space-between"
+        class="d-flex flex-column gap-2"
         :class="[
-          windowWidth < 1024 ? 'flex-column' : 'flex-row',
-          $vuetify.display.mdAndDown ? 'px-6 py-2' : 'pa-4'
+          $vuetify.display.mdAndDown ? 'pa-6' : 'pa-4'
         ]"
       >
         <div class="align-center font-blauer">
           <h2>Kontoarkiv <span v-if="hasLoaded && false">({{ totalContacts }})</span></h2>
         </div>
-      </VCardTitle>
 
-      <VCardText 
-        v-if="windowWidth >= 1024 || windowWidth < 1024 && !showSelectedContact && Object.keys(selectedContactType).length <= 0"
-        class="d-flex justify-space-between"
-        :class="[
-          windowWidth < 1024 ? 'flex-column' : 'flex-row',
-          $vuetify.display.mdAndDown ? 'px-6 py-2' : 'px-4 py-2'
-        ]"
-      >
-        <div class="settings-layout__sidebar">
+        <div class="contact-layout__sidebar">
           <div class="d-flex flex-column gap-4">
-            <span class="text-settings">
-              Visa alla skickade SMS per konto — inklusive status, mottagare, ursprung och avsändare.
+            <span class="text-contact">
+              Data från raderade konton, sparad per konto och modul.
             </span>
           </div>
         </div>
-        <div class="settings-layout__content"> </div>
-      </VCardText>
+      </VCardTitle>
 
-      <VDivider :class="$vuetify.display.mdAndDown ? 'd-none' : 'mt-2 mx-4'" />
+      <VDivider :class="$vuetify.display.mdAndDown ? 'd-none' : 'mx-4'" />
 
       <!-- Mobile Back Button for Selected Contact -->
       <div 
@@ -390,17 +393,17 @@ onBeforeUnmount(() => {
         <span class="text-to-back ms-4">{{ selectedContact?.company }}</span>
       </div>
 
-      <div class="col-12 d-flex flex-row">
+      <div class="d-flex flex-row flex-grow-1">
         <!-- Archived Contacts Card -->
         <VCard 
           v-if="windowWidth >= 1024 || windowWidth < 1024 && !showSelectedContact && Object.keys(selectedContactType).length <= 0"
-          class="card-fill ma-4"
-          :class="$vuetify.display.mdAndDown ? '' : 'card-list'"
+          class="card-fill d-flex flex-column"
+          :class="$vuetify.display.mdAndDown ? 'mx-4' : 'card-list ma-4'"
           :style="$vuetify.display.mdAndDown ? 'width: 100%' : 'width: 33.3333%'"
         >
           <VCardText
-            class="d-flex align-center justify-space-between"
-            :class="$vuetify.display.mdAndDown ? 'p-0' : 'pa-4'"
+            class="d-flex align-center justify-space-between flex-grow-0"
+            :class="$vuetify.display.mdAndDown ? 'p-0' : 'pa-4 pb-2'"
           >
             <!-- 👉 Search  -->
             <div class="search">
@@ -408,22 +411,10 @@ onBeforeUnmount(() => {
             </div>
 
             <VSpacer :class="windowWidth < 1024 ? 'd-none' : 'd-block'" />
-
-            <!-- <div
-              v-if="!$vuetify.display.mdAndDown"
-              class="d-flex align-center visa-select"
-            >
-              <span class="text-no-wrap pr-4">Visa</span>
-              <VSelect
-                v-model="rowPerPage"
-                class="custom-select-hover"
-                :items="[10, 20, 30, 50]"
-              />
-            </div> -->
           </VCardText>
 
           <VCardText
-            class="d-flex align-center justify-space-between gap-1"
+            class="d-flex align-center justify-space-between gap-1 flex-grow-0"
             :class="$vuetify.display.mdAndDown ? 'p-0' : 'px-4 py-0 gap-2'"
           >
             <!-- 👉 totals  -->
@@ -439,17 +430,17 @@ onBeforeUnmount(() => {
               class="btn-transparent px-3"
               @click="order = order === 'asc' ? 'desc' : 'asc'"
             >
-              <VIcon icon="custom-sort" size="24" color="#6E9383"/>
+              <VIcon icon="custom-sort" size="17" color="#6E9383"/>
               <span class="text-gunmetal-3">Senast</span>
             </VBtn>
           </VCardText>
 
-          <VDivider :class="$vuetify.display.mdAndDown ? 'm-0' : 'mt-2 mx-4'" />
+          <VDivider :class="$vuetify.display.mdAndDown ? 'm-0' : 'my-2 mx-4'" />
 
           <VTable
             v-if="!$vuetify.display.mdAndDown"
             v-show="contacts.length"
-            class="px-4 pt-4 pb-6 text-no-wrap"
+            class="px-4 pb-6 text-no-wrap"
           >
             <!-- 👉 table head -->
             <thead class="d-none">
@@ -460,7 +451,7 @@ onBeforeUnmount(() => {
             <!-- 👉 table body -->
             <tbody v-show="contacts.length">
               <tr v-for="contact in contacts" :key="contact.id" style="height: 3rem;">
-                <td class="border-0"> 
+                <td class="border-0" style="padding: 0 !important;"> 
                   <VCard
                       :key="contact.id"
                       flat
@@ -475,19 +466,15 @@ onBeforeUnmount(() => {
                     >
                       <VAvatar
                         size="38"
-                        variant="tonal"
-                        class="me-3"
-                        rounded
+                        variant="flat"
+                        class="me-3 contact-avatar"
+                        :class="{ 'contact-avatar-selected': selectedContact?.id === contact.id }"
                       >
                         <VImg
                           v-if="contact.avatar"
-                          style="border-radius: 50%"
                           :src="themeConfig.settings.urlStorage + contact.avatar"
                         />
-                        <PresetAvatarImage
-                          v-else
-                          :avatar-id="contact?.avatar_id"
-                        />
+                        <span v-else>{{ avatarText(contact.company || contact.full_name).slice(0, 2) }}</span>
                       </VAvatar>
 
                       <div class="d-flex flex-column gap-1">
@@ -508,17 +495,17 @@ onBeforeUnmount(() => {
 
           <div
             v-if="!isRequestOngoing && hasLoaded && !contacts.length"
-            class="empty-state"
+            class="empty-state flex-grow-1"
             :class="$vuetify.display.mdAndDown ? 'px-6 py-0' : 'pa-4'"
           >
             <VIcon
               :size="$vuetify.display.mdAndDown ? 80 : 120"
-              icon="custom-f-car-2"
+              icon="custom-f-document-car"
             />
-            <div class="empty-state-content">
-              <div class="empty-state-title">Inga kontakter har lagts till ännu</div>
+            <div class="empty-state-content" :class="windowWidth < 1024 ? 'w-100' : 'w-50'">
+              <div class="empty-state-title">Inga kontaktkort hittades</div>
               <div class="empty-state-text">
-                Lägg till dina kontakter för att enkelt kunna organisera och hantera ditt kontaktnätverk.
+                Det finns inga kontaktkort att visa i kontoarkivet.
               </div>
             </div>
           </div>
@@ -547,19 +534,15 @@ onBeforeUnmount(() => {
                   >
                     <VAvatar
                       size="38"
-                      variant="tonal"
-                      class="me-3"
-                      rounded
+                      variant="flat"
+                      class="me-3 contact-avatar"
+                      :class="{ 'contact-avatar-selected': selectedContact?.id === contact.id }"
                     >
                       <VImg
                         v-if="contact.avatar"
-                        style="border-radius: 50%"
                         :src="themeConfig.settings.urlStorage + contact.avatar"
                       />
-                      <PresetAvatarImage
-                        v-else
-                        :avatar-id="contact?.avatar_id"
-                      />
+                      <span v-else>{{ avatarText(contact.company || contact.full_name).slice(0, 2) }}</span>
                     </VAvatar>
 
                     <div class="d-flex flex-column gap-1">
@@ -573,63 +556,39 @@ onBeforeUnmount(() => {
               </VExpansionPanelTitle>
             </VExpansionPanel>
           </VExpansionPanels>
-        
-          <!-- <VCardText
-            v-if="contacts.length"
-            :class="windowWidth < 1024 ? 'd-block' : 'd-flex'"
-            class="align-center flex-wrap gap-4 pt-0 px-6"
-          >
-            <span class="text-pagination-results">
-              {{ paginationData }}
-            </span>
-
-            <VSpacer :class="windowWidth < 1024 ? 'd-none' : 'd-block'" />
-            
-            <VPagination
-              v-model="currentPage"
-              size="small"
-              :total-visible="4"
-              :length="totalPages"
-              next-icon="custom-chevron-right"
-              prev-icon="custom-chevron-left"
-            />
-          
-          </VCardText> -->
+      
         </VCard>
 
         <!-- Archived Contacts Details -->
         <VCard 
           v-if="Object.keys(selectedContact).length > 0 && showSelectedContact"
-          class="card-fill ma-4"
+          class="card-fill ma-4 d-flex flex-column gap-4"
           :style="$vuetify.display.mdAndDown ? 'width: 100%' : 'width: 66.3333%'"
         >
           <div class="d-flex gap-4">
-            <div class="d-flex flex-row align-center font-blauer">
+            <div class="d-flex gap-2 align-center">
               <VIcon 
                 v-if="!$vuetify.display.mdAndDown"
                 icon="custom-archive" 
-                size="24" 
+                size="28" 
               />
               
               <VAvatar
                 v-else
                 size="52"
-                variant="tonal"
-                class="me-3"
-                rounded
+                variant="flat"
+                class="me-3 contact-avatar contact-avatar-selected"
               >
                 <VImg
                   v-if="selectedContact.avatar"
-                  style="border-radius: 50%"
                   :src="themeConfig.settings.urlStorage + selectedContact.avatar"
                 />
-                <PresetAvatarImage
-                  v-else
-                  :avatar-id="selectedContact?.avatar_id"
-                />
+                <span v-else>{{ avatarText(selectedContact.company || selectedContact.full_name).slice(0, 2) }}</span>
               </VAvatar>
 
-              <h2 class="ms-2 text-company-title">{{ selectedContact.company }}</h2>
+              <h2 class="text-company-title">
+                {{ selectedContact.company }}
+              </h2>
             </div>
             
             <VSpacer :class="windowWidth < 1024 ? 'd-none' : 'd-flex'"/>
@@ -642,84 +601,87 @@ onBeforeUnmount(() => {
               @click="downloadSelectedZip(selectedContact, null)"
               block
             >
-              <VIcon icon="custom-zip" size="24" />
+              <VIcon icon="custom-zip" size="20" />
               Ladda ner allt (ZIP)
             </VBtn>
           </div>
 
-          <div class="contact-info-grid mt-2">
-            <div 
-              class="align-center text-contact-details contact-info-item"
-              :class="$vuetify.display.mdAndDown ? 'contact-info-col-6' : 'contact-info-col-3'"
-            >
-              <VIcon class="me-2" icon="custom-id" size="17" />
-              Org.nr 
-              <span>{{ selectedContact.organization_number }}</span>
+          <div class="d-flex" :class="windowWidth < 1024 ? 'flex-column gap-3' : 'flex-row gap-4'">
+            <div class="d-flex gap-4">
+              <div  
+                class="align-center text-contact-details contact-info-item"
+                :class="windowWidth < 1024 ? 'w-50' : ''"
+              >
+                <VIcon class="me-1" icon="custom-id" size="17" />
+                <span :class="windowWidth < 1024 ? 'd-none' : 'me-1'">Org.nr</span>
+                <span>{{ selectedContact.organization_number }}</span>
+              </div>
+
+              <div 
+                class="align-center text-contact-details contact-info-item"
+                :class="windowWidth < 1024 ? 'w-50' : ''"
+              >
+                <VIcon class="me-1" icon="custom-user-inlined" size="17" />
+                <span>{{ selectedContact.full_name }}</span>
+              </div>
             </div>
 
-            <div 
-              class="align-center text-contact-details contact-info-item"
-              :class="$vuetify.display.mdAndDown ? 'contact-info-col-6' : 'contact-info-col-3'"
-            >
-              <VIcon class="me-2" icon="custom-user-inlined" size="17" />
-              <span>{{ selectedContact.full_name }}</span>
-            </div>
+            <div class="d-flex gap-4">
+              <div 
+                class="align-center text-contact-details contact-info-item"
+                :class="windowWidth < 1024 ? 'w-50' : ''"
+              >
+                <VIcon class="me-1" icon="custom-waste" size="17" />
+                Raderat
+                <span>{{ formatActivityDateTime(selectedContact.deleted_at) }}</span>
+              </div>
 
-            <div 
-              class="align-center text-contact-details contact-info-item"
-              :class="$vuetify.display.mdAndDown ? 'contact-info-col-8' : 'contact-info-col-4'"
-            >
-              <VIcon class="me-2" icon="custom-waste" size="17" />
-              Raderat
-              <span>{{ formatActivityDateTime(selectedContact.deleted_at) }}</span>
-            </div>
-
-            <div 
-              class="align-center text-contact-details contact-info-item"
-              :class="$vuetify.display.mdAndDown ? 'contact-info-col-4' : 'contact-info-col-2'"
-            >
-              <VIcon class="me-2" icon="custom-files" size="17" />
-              <span>{{ selectedContact?.files_count }}</span>
-              filer
+              <div 
+                class="align-center text-contact-details contact-info-item"
+                :class="windowWidth < 1024 ? 'w-50' : ''"
+              >
+                <VIcon class="me-1" icon="custom-files" size="17" />
+                <span>{{ selectedContact?.files_count }}</span>
+                filer
+              </div>
             </div>
           </div>
 
-          <VCard 
-            class="card-fill card-list mt-4 px-4 py-4 pb-4 align-center"
-            style="width: 100%;"
+          <VCardText 
+            class="card-list d-flex gap-2 px-4 py-3 pb-4 align-center flex-grow-0"
           >
-            <div class="w-100 pb-4">
-              <VIcon class="me-2" icon="custom-shield" size="17" />
-              Arkivet sparas enligt lagstadgad lagringstid och raderas automatiskt.
-              <span class="text-clean_at">{{ formatActivityDateTime(selectedContact.retention_until) }}</span>
-            </div>
-          </VCard>
+            <VIcon icon="custom-shield" size="19" />
+            <span class="card-list-text">Arkivet sparas enligt lagstadgad lagringstid och raderas automatiskt.</span>
+            <span class="text-clean_at"> {{ formatActivityDateTime(selectedContact.retention_until) }}</span>
+          </VCardText>
           
           <div class="contact-info-grid mt-2">
             <VCard
-                flat
-                class="readonly-form pa-4 d-flex flex-column border-card-comment contact-info-item "
-                :class="$vuetify.display.mdAndDown ? 'contact-info-col-6' : 'contact-info-col-4'"
+              flat
+              class="readonly-form pa-4 d-flex flex-column border-card-comment contact-info-item "
+              :class="$vuetify.display.mdAndDown ? 'contact-info-col-6' : 'contact-info-col-4'"
+              @click="showDownloadFolder(selectedContact?.files_by_type?.billings, 'billings')"
             >
               <div 
                 class="d-flex justify-between align-top w-100"
               >
                 <VAvatar
+                  color="#F5F8F6"
                   size="52"
-                  variant="tonal"
-                  class=""
-                  rounded
+                  variant="flat"
+                  rounded="lg"
+                  class="contact-avatar-icon"
                 >
-                  <VIcon icon="custom-factura" size="24" />
+                  <VIcon icon="custom-factura" size="24" color="#6E9383" />
                 </VAvatar>
 
                 <VAvatar
                   size="38"
                   variant="outlined"
-                  class=""
-                  @click="showDownloadFolder(selectedContact?.files_by_type?.billings, 'billings')"
+                  class="contact-download"
+                  @click.stop="downloadSelectedZip(selectedContact, 'billings')"
                 >
-                  <VIcon icon="custom-download" size="18" />
+                  <VIcon icon="custom-download-2" size="18" color="#00624E" />
                 </VAvatar>
               </div>
 
@@ -737,26 +699,67 @@ onBeforeUnmount(() => {
                 flat
                 class="readonly-form pa-4 d-flex flex-column border-card-comment contact-info-item "
                 :class="$vuetify.display.mdAndDown ? 'contact-info-col-6' : 'contact-info-col-4'"
+                @click="showDownloadFolder(selectedContact?.files_by_type?.invoices, 'invoices')"
             >
-              <div 
+              <div
                 class="d-flex justify-between align-top w-100"
               >
                 <VAvatar
+                  color="#F5F8F6"
                   size="52"
-                  variant="tonal"
-                  class=""
-                  rounded
+                  variant="flat"
+                  rounded="lg"
+                  class="contact-avatar-icon"
                 >
-                  <VIcon icon="custom-contract" size="24" />
+                  <VIcon icon="custom-factura-outlined" size="24" color="#6E9383" />
                 </VAvatar>
 
                 <VAvatar
                   size="38"
                   variant="outlined"
-                  class=""
-                  @click="showDownloadFolder(selectedContact?.files_by_type?.agreements, 'agreements')"
+                  class="contact-download"
+                  @click.stop="downloadSelectedZip(selectedContact, 'invoices')"
                 >
-                  <VIcon icon="custom-download" size="18" />
+                  <VIcon icon="custom-download-2" size="18" color="#00624E" />
+                </VAvatar>
+              </div>
+
+              <div
+                class="d-flex flex-column w-100 mt-4"
+              >
+                <span class="text-doc-type">{{ types.invoices }}</span>
+                <span class="text-contact-details">
+                  <span>{{ selectedContact?.files_by_type?.invoices?.length ?? 0 }}</span> filer · PDF
+                </span>
+              </div>
+            </VCard>
+
+            <VCard
+                flat
+                class="readonly-form pa-4 d-flex flex-column border-card-comment contact-info-item "
+                :class="$vuetify.display.mdAndDown ? 'contact-info-col-6' : 'contact-info-col-4'"
+                @click="showDownloadFolder(selectedContact?.files_by_type?.agreements, 'agreements')"
+            >
+              <div 
+                class="d-flex justify-between align-top w-100"
+              >
+                <VAvatar
+                  color="#F5F8F6"
+                  size="52"
+                  variant="flat"
+                  rounded="lg"
+                  class="contact-avatar-icon"
+                >
+                  <VIcon icon="custom-contract" size="24" color="#6E9383" />
+                </VAvatar>
+
+                <VAvatar
+                  size="38"
+                  variant="outlined"
+                  class="contact-download"
+                  @click.stop="downloadSelectedZip(selectedContact, 'agreements')"
+                >
+                  <VIcon icon="custom-download-2" size="18" color="#00624E" />
                 </VAvatar>
               </div>
 
@@ -774,33 +777,35 @@ onBeforeUnmount(() => {
                 flat
                 class="readonly-form pa-4 d-flex flex-column border-card-comment contact-info-item "
                 :class="$vuetify.display.mdAndDown ? 'contact-info-col-6' : 'contact-info-col-4'"
+                @click="showDownloadFolder(selectedContact?.files_by_type?.documents, 'documents')"
             >
               <div 
                 class="d-flex justify-between align-top w-100"
               >
                 <VAvatar
+                  color="#F5F8F6"
                   size="52"
-                  variant="tonal"
-                  class=""
-                  rounded
+                  variant="flat"
+                  rounded="lg"
+                  class="contact-avatar-icon"
                 >
-                  <VIcon icon="custom-signature" size="24" />
+                  <VIcon icon="custom-signature" size="24" color="#6E9383" />
                 </VAvatar>
 
                 <VAvatar
                   size="38"
                   variant="outlined"
-                  class=""
-                  @click="showDownloadFolder(selectedContact?.files_by_type?.documents, 'documents')"
+                  class="contact-download"
+                  @click.stop="downloadSelectedZip(selectedContact, 'documents')"
                 >
-                  <VIcon icon="custom-download" size="18" />
+                  <VIcon icon="custom-download-2" size="18" color="#00624E" />
                 </VAvatar>
               </div>
 
               <div 
                 class="d-flex flex-column w-100 mt-4"
               >
-                <span class="text-doc-type">Signerade dokument</span>
+                <span class="text-doc-type">E-signering</span>
                 <span class="text-contact-details">
                   <span>{{ selectedContact?.files_by_type?.documents?.length ?? 0 }}</span> filer · PDF · 21 MB
                 </span>
@@ -811,35 +816,37 @@ onBeforeUnmount(() => {
                 flat
                 class="readonly-form pa-4 d-flex flex-column border-card-comment contact-info-item "
                 :class="$vuetify.display.mdAndDown ? 'contact-info-col-6' : 'contact-info-col-4'"
+                @click="showDownloadFolder(selectedContact?.files_by_type?.payouts, 'payouts')"
             >
               <div 
                 class="d-flex justify-between align-top w-100"
               >
                 <VAvatar
+                  color="#F5F8F6"
                   size="52"
-                  variant="tonal"
-                  class=""
-                  rounded
+                  variant="flat"
+                  rounded="lg"
+                  class="contact-avatar-icon"
                 >
-                  <VIcon icon="custom-swish" size="24" />
+                  <VIcon icon="custom-swish" size="24" color="#6E9383"/>
                 </VAvatar>
 
                 <VAvatar
                   size="38"
                   variant="outlined"
-                  class=""
-                  @click="showDownloadFolder(selectedContact?.files_by_type?.payouts, 'payouts')"
+                  class="contact-download"
+                  @click.stop="downloadSelectedZip(selectedContact, 'payouts')"
                 >
-                  <VIcon icon="custom-download" size="18" />
+                  <VIcon icon="custom-download-2" size="18" color="#00624E" />
                 </VAvatar>
               </div>
 
               <div 
                 class="d-flex flex-column w-100 mt-4"
               >
-                <span class="text-doc-type">Swish-utbetalningar</span>
+                <span class="text-doc-type">Swish</span>
                 <span class="text-contact-details">
-                  <span>{{ selectedContact?.files_by_type?.payouts?.length ?? 0 }}</span> filer · PDF · 21 MB
+                  <span>{{ selectedContact?.files_by_type?.payouts?.length ?? 0 }}</span> filer · PNG · 21 MB
                 </span>
               </div>
             </VCard>
@@ -870,7 +877,13 @@ onBeforeUnmount(() => {
             v-if="!$vuetify.display.mdAndDown"
             class="d-flex flex-row gap-2 align-center"
           >  
-            <span class="text-breadcrumb"> {{ selectedContact.company }}</span>
+            <button
+              type="button"
+              class="text-breadcrumb-selector cursor-pointer"
+              @click="selectedContactType = {}; showSelectedContact = true"
+            >
+              {{ selectedContact.company }}
+            </button>
             <VIcon icon="custom-chevron-right-timer" size="14" />
             <span class="text-breadcrumb">{{ types[selectedContactType?.type] }}</span>
           </div>
@@ -981,7 +994,7 @@ onBeforeUnmount(() => {
                         class="btn-white"
                         @click="download(file)"
                       >
-                        <VIcon icon="custom-download" size="22" />
+                        <VIcon icon="custom-download-2" size="22" />
                       </VBtn>
                     </div>
                   </td>
@@ -1026,12 +1039,31 @@ onBeforeUnmount(() => {
 
       </div>
     </VCard>
-
-
   </section>
 </template>
 
 <style lang="scss" scoped>
+
+  .contact-layout__sidebar {
+    width: 100%;
+  }
+
+  @media (min-width: 960px) {
+    .contact-layout__sidebar {
+      flex: 0 0 45%;
+      max-width: 45%;
+      padding-right: 24px
+    }
+  }
+
+  .text-contact {
+    font-weight: 400;
+    font-size: 16px;
+    line-height: 100%;
+    letter-spacing: 0;
+    color: #878787;
+    text-wrap: auto;
+  }
 
   :deep(.clients-pending-mobile-fullscreen) {
     inset: 0 !important;
@@ -1063,8 +1095,16 @@ onBeforeUnmount(() => {
   }
 
   .card-list {
-    border-radius: 22px;
-    background-color: #F5FAF8;
+    border-radius: 14px;
+    background-color: #F5F8F6;
+  }
+
+  .card-list-text {
+    font-weight: 400;
+    font-size: 13.5px;
+    line-height: 100%;
+    letter-spacing: 0;
+    color: #00624E;
   }
 
   .search {
@@ -1077,19 +1117,40 @@ onBeforeUnmount(() => {
 
   .text-company-title {
     font-weight: 700;
-    font-size: 29px;
+    font-size: 26px;
+    line-height: 100%;
+    letter-spacing: -0.4px;
     color: #1C2925;
   }
 
   .text-company {
     font-weight: 600;
     font-size: 14px;
+    line-height: 100%;
+    letter-spacing: 0;
     color: #1C2925;
+  }
+
+  .contact-avatar {
+    border-radius: 11px;
+    background-color: #BDD2C8;
+    color: #2F5148;
+    font-weight: 600;
+    font-size: 13.5px;
+    line-height: 100%;
+    letter-spacing: 0;
+  }
+
+  .contact-avatar-selected {
+    background-color: #1C2925;
+    color: #57F287;
   }
 
   .text-supplier {
     font-weight: 400;
     font-size: 12.5px;
+    line-height: 100%;
+    letter-spacing: 0;
     color: #6E9383;
   }
 
@@ -1099,9 +1160,10 @@ onBeforeUnmount(() => {
     color: #1C2925;
   }
 
-  .border-card-contact-selected {
+  .border-card-contact-selected,
+  .border-card-contact:hover {
     /* Set your border size and make it transparent */
-    border: 2px solid transparent;
+    border: 1.5px solid transparent;
     border-radius: 14px !important;
     
     /* Layer 1 (top): Solid inner background color */
@@ -1116,7 +1178,11 @@ onBeforeUnmount(() => {
 
   .border-card-contact{
     background-color: transparent;
-    border: 0px solid transparent;
+    border: 1.5px solid transparent;
+  }
+
+  .border-card-contact:hover > div {
+    background-color: #FFFFFF;
   }
 
   .contact-info-grid {
@@ -1124,25 +1190,6 @@ onBeforeUnmount(() => {
     gap: 8px; /* Add some spacing between grid items */
     grid-template-columns: repeat(12, 1fr);
   }
-  // .contact-info-col-6 {
-  //   width: 100%;
-  //   grid-template-columns: repeat(12, 1fr);
-  // }
-
-  // .contact-info-col-4 {
-  //   width: 100%;
-  //   grid-template-columns: repeat(12, 1fr);
-  // }
-
-  // .contact-info-col-3 {
-  //   width: 100%;
-  //   grid-template-columns: repeat(12, 1fr);
-  // }
-
-  // .contact-info-col-2 {
-  //   width: 100%;
-  //   grid-template-columns: repeat(12, 1fr);
-  // }
 
   .contact-info-item.contact-info-col-2 {
     grid-column: span 2
@@ -1164,8 +1211,17 @@ onBeforeUnmount(() => {
   }
 
   .border-card-comment {
-    border: 2px solid #E7E7E7;
-    border-radius: 24px !important;
+    border: 1.5px solid #BDD2C8;
+    border-radius: 20px !important;
+    cursor: pointer;
+  }
+
+  .border-card-comment:hover > :deep(.v-card__overlay) {
+    opacity: 0;
+  }
+
+  .contact-download:hover {
+    background-color: #F5F8F6;
   }
 
   .border-card-files {
@@ -1182,13 +1238,25 @@ onBeforeUnmount(() => {
   .text-clean_at {
     font-weight: 600;
     font-size: 13.5px;
-    color: #2F5148;
+    line-height: 100%;
+    letter-spacing: 0;
+    color: #1C2925;
+  }
+
+  .text-breadcrumb-selector {
+    font-weight: 500;
+    font-size: 13.5px;
+    line-height: 100%;
+    letter-spacing: 0;
+    color: #00949B;
   }
 
   .text-breadcrumb {
-    font-weight: 500;
+    font-weight: 400;
     font-size: 13.5px;
-    color: #00949B;
+    line-height: 100%;
+    letter-spacing: 0;
+    color: #6B7A75;
   }
 
   .text-selected-type-desc {

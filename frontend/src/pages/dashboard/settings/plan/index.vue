@@ -93,25 +93,38 @@ function resizeSectionToRemainingViewport() {
 async function loadUserData() {
     isRequestOngoing.value = true
 
-    userData.value = JSON.parse(localStorage.getItem('user_data') || 'null')
-    role.value = userData.value?.roles?.[0]?.name ?? ''
-    supplier_id.value = userData.value.supplier.id;
+    try {
+        userData.value = JSON.parse(localStorage.getItem('user_data') || 'null')
+        role.value = userData.value?.roles?.[0]?.name ?? ''
+        supplier_id.value = userData.value?.supplier?.id
 
-    supplierData.value = await suppliersStores.showSupplier(supplier_id.value);
+        if (!supplier_id.value)
+            throw new Error('Det gick inte att hitta kontots leverantör. Logga in igen och försök på nytt.')
 
-    if (role.value === 'Supplier') {
-        boss.value = supplierData.value
-    } else {
-        boss.value = supplierData.value.boss
+        const supplier = await suppliersStores.showSupplier(supplier_id.value)
+        const subscriptionOwner = role.value === 'Supplier' ? supplier : supplier?.boss
+
+        if (!supplier?.plan || !supplier?.state || !subscriptionOwner)
+            throw new Error('Det gick inte att hämta abonnemangsuppgifterna. Försök igen.')
+
+        supplierData.value = supplier
+        boss.value = subscriptionOwner
+        plans.value = suppliersStores.getPlans
+
+        tab => {
+            userTab.value = resolveTabFromQuery(tab)
+        }
+    } catch (error) {
+        supplierData.value = null
+        boss.value = null
+        advisor.value = {
+            type: 'error',
+            message: error?.response?.data?.message || error?.message || 'Det gick inte att hämta abonnemangsuppgifterna. Försök igen.',
+            show: true
+        }
+    } finally {
+        isRequestOngoing.value = false
     }
-
-    plans.value = suppliersStores.getPlans;
-
-    tab => {
-        userTab.value = resolveTabFromQuery(tab)
-    }
-
-    isRequestOngoing.value = false 
 }
 
 function syncTabWithHash() {
@@ -263,7 +276,7 @@ const activeSubscription = async () => {
                     </VTab>
                 </VTabs>
 
-                <VWindow v-model="userTab">
+                <VWindow v-if="supplierData && boss" v-model="userTab">
                     <VWindowItem :value="0">
                         <VCard 
                             v-if="supplierData"

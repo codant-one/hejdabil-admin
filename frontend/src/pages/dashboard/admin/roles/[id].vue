@@ -75,6 +75,7 @@ const permissionSections = [
       { title: 'Signera dokument', description: 'Dokument för digital signering', permissions: modulePermissions('signed-documents') },
       { title: 'Swish', description: 'Utbetalningar och betalningar', permissions: modulePermissions('payouts') },
       { title: 'Mina värderingar', description: 'Värderingar och anteckningar', permissions: modulePermissions('notes') },
+      { title: 'Kontoarkiv', description: 'Kontoarkiv och dokuments', permissions: modulePermissions('contacts', ['view']) },
     ],
   },
   {
