@@ -342,7 +342,15 @@ onBeforeUnmount(() => {
       {{ advisor.message }}
     </VSnackbar>
 
-    <VCard class="card-fill d-flex flex-column">
+    <VCard
+      class="card-fill contacts-card d-flex flex-column"
+      :class="{
+        'contacts-card-content-mobile': mdAndDown && (
+          (Object.keys(selectedContact).length > 0 && showSelectedContact)
+          || Object.keys(selectedContactType).length > 0
+        ),
+      }"
+    >
       <VCardTitle
         v-if="windowWidth >= 1024 || windowWidth < 1024 && !showSelectedContact && Object.keys(selectedContactType).length <= 0"
         class="d-flex flex-column gap-2"
@@ -368,11 +376,11 @@ onBeforeUnmount(() => {
       <!-- Mobile Back Button for Selected Contact -->
       <div 
         v-if="$vuetify.display.mdAndDown && Object.keys(selectedContact).length > 0 && showSelectedContact"
-        class="to-back pa-4 w-100"
+        class="to-back pa-4 w-100 d-flex align-center"
       >
         <VAvatar
           size="38"
-          variant="outlined"
+          variant="flat"
           class="border-0 bg-white"
           @click="fetchData(true)"
         >
@@ -384,11 +392,11 @@ onBeforeUnmount(() => {
       <!-- Mobile Back Button for Selected Contact Type -->
       <div 
         v-if="$vuetify.display.mdAndDown && Object.keys(selectedContactType).length > 0"
-        class="to-back pa-4 w-100"
+        class="to-back pa-4 w-100 d-flex align-center"
       >
         <VAvatar
           size="38"
-          variant="outlined"
+          variant="flat"
           class="border-0 bg-white"
           @click="selectedContactType = {}; showSelectedContact=true "
         >
@@ -515,13 +523,20 @@ onBeforeUnmount(() => {
           </div>
 
           <VExpansionPanels
-            class="expansion-panels pb-6 px-0"
+            class="expansion-panels px-0 contact-panel-title"
             v-if="contacts.length && windowWidth < 1024"
+            style=" border-radius: 0 !important; gap: 0 !important;"
           >
-            <VExpansionPanel v-for="contact in contacts" :key="contact.id">
+            <VExpansionPanel 
+              v-for="contact in contacts" 
+              :key="contact.id" 
+              class="px-0 border-expansion-panel"
+              style=" border-radius: 0 !important;"
+            >
               <VExpansionPanelTitle
-                collapse-icon="custom-chevron-right"
+                collapse-icon="custom-chevron-down"
                 expand-icon="custom-chevron-right"
+                style=" border-radius: 0 !important;"
                 @click="selectedContact = contact; showSelectedContact = true; selectedContactType = {}"
               >
                 <VCard
@@ -552,7 +567,13 @@ onBeforeUnmount(() => {
                     <div class="d-flex flex-column gap-1">
                         <span class="text-company">{{ contact.company }}</span>
                         <span class="text-supplier">
-                          {{ contact.full_name }} · Raderat {{ formatActivityDateTime(contact.deleted_at) }}
+                          {{ contact.full_name }} · Raderat 
+                          <span>
+                          {{ mdAndDown
+                            ? formatDateSimple(contact.deleted_at).toLowerCase()
+                            : formatActivityDateTime(contact.deleted_at) 
+                          }}
+                          </span>
                         </span>
                     </div>
                   </div>
@@ -567,7 +588,8 @@ onBeforeUnmount(() => {
         <VCard 
           v-if="Object.keys(selectedContact).length > 0 && showSelectedContact"
           class="card-fill ma-4 d-flex flex-column gap-4"
-          :style="$vuetify.display.mdAndDown ? 'width: 100%' : 'width: 66.3333%'"
+          :class="{ 'contact-content-card-mobile': mdAndDown }"
+          :style="$vuetify.display.mdAndDown ? 'width: 100%; margin-bottom: 0 !important;' : 'width: 66.3333%'"
         >
           <div class="d-flex gap-4">
             <div class="d-flex gap-2 align-center">
@@ -581,7 +603,7 @@ onBeforeUnmount(() => {
                 v-else
                 size="52"
                 variant="flat"
-                class="me-3 contact-avatar contact-avatar-selected"
+                class="contact-avatar contact-avatar-selected"
               >
                 <VImg
                   v-if="selectedContact.avatar"
@@ -590,9 +612,14 @@ onBeforeUnmount(() => {
                 <span v-else>{{ avatarText(selectedContact.company || selectedContact.full_name).slice(0, 2) }}</span>
               </VAvatar>
 
-              <h2 class="text-company-title">
-                {{ selectedContact.company }}
-              </h2>
+              <div class="d-flex flex-column">
+                <h2 class="text-company-title">
+                  {{ selectedContact.company }}
+                </h2>
+                <span class="text-selected-type-desc" :class="windowWidth < 1024 ? 'd-flex' : 'd-none'">
+                  {{ selectedContact.full_name }}
+                </span>
+              </div>
             </div>
             
             <VSpacer :class="windowWidth < 1024 ? 'd-none' : 'd-flex'"/>
@@ -637,7 +664,10 @@ onBeforeUnmount(() => {
               >
                 <VIcon class="me-1" icon="custom-waste" size="17" />
                 Raderat
-                <span>{{ formatActivityDateTime(selectedContact.deleted_at) }}</span>
+                <span>{{ mdAndDown
+                  ? formatDateSimple(selectedContact.deleted_at).toLowerCase()
+                  : formatActivityDateTime(selectedContact.deleted_at) }}
+                </span>
               </div>
 
               <div 
@@ -652,14 +682,26 @@ onBeforeUnmount(() => {
           </div>
 
           <VCardText 
-            class="card-list d-flex gap-2 px-4 py-3 pb-4 align-center flex-grow-0"
+            class="contact-retention d-flex gap-2 px-4 py-3 pb-4 align-center flex-grow-0"
+            :class="{ 'contact-retention-mobile': mdAndDown }"
           >
-            <VIcon icon="custom-shield" size="19" />
-            <span class="card-list-text">Arkivet sparas enligt lagstadgad lagringstid och raderas automatiskt.</span>
-            <span class="text-clean_at"> {{ formatActivityDateTime(selectedContact.retention_until) }}</span>
+            <VIcon
+              icon="custom-shield"
+              size="19"
+              class="flex-shrink-0"
+              :class="{ 'align-self-start': mdAndDown }"
+            />
+            <div :class="mdAndDown ? 'd-block' : 'd-flex gap-2 align-center'">
+              <span class="card-list-text">{{ mdAndDown
+                ? 'Sparas enligt lagstadgad lagringstid och raderas automatiskt '
+                : 'Arkivet sparas enligt lagstadgad lagringstid och raderas automatiskt. ' }}</span> 
+                <span class="text-clean_at">
+                  <strong>{{ `${formatDateSimple(selectedContact.retention_until).toLowerCase()}.` }}</strong>
+                </span>
+            </div>
           </VCardText>
           
-          <div class="contact-info-grid mt-2">
+          <div class="contact-info-grid">
             <VCard
               flat
               class="readonly-form pa-4 d-flex flex-column border-card-comment contact-info-item "
@@ -856,7 +898,7 @@ onBeforeUnmount(() => {
             </VCard>
           </div>
 
-          <div class="d-flex w-100 align-end mt-4">
+          <div class="d-flex w-100 align-end">
             <VBtn
               v-if="windowWidth < 1024 "
               id="botonMobile"
@@ -873,9 +915,9 @@ onBeforeUnmount(() => {
         <!-- Archived Contacts Files -->
         <VCard 
           v-if="Object.keys(selectedContactType).length > 0"
-          class="card-fill ma-4 pb-0"
-          :style="$vuetify.display.mdAndDown ? 'width: 100%' : 'width: 66.3333%'"
-          style="border-top-left-radius: 0 !important"
+          class="card-fill contact-files-card ma-4 pb-0"
+          :class="{ 'contact-content-card-mobile': mdAndDown }"
+          :style="$vuetify.display.mdAndDown ? 'width: 100%; margin-bottom: 0 !important;' : 'width: 66.3333%'"
         >
           <div 
             v-if="!$vuetify.display.mdAndDown"
@@ -925,7 +967,7 @@ onBeforeUnmount(() => {
 
           <VCardText
             class="d-flex align-center justify-space-between gap-1"
-            :class="$vuetify.display.mdAndDown ? 'p-0' : 'py-4 px-0'"
+            :class="$vuetify.display.mdAndDown ? 'px-0 py-4' : 'py-4 px-0'"
           >
             <!-- 👉 Search  -->
             <div class="search">
@@ -937,12 +979,11 @@ onBeforeUnmount(() => {
           </VCardText>
 
           <VCard 
-            class="card-fill mt-4"
+            class="card-fill"
             :class="$vuetify.display.mdAndDown ? '' : 'border-card-files'"
             style="width: 100%;"
           >
             <VTable
-                
               v-show="files.length"
               class="px-0 pb-6 text-no-wrap"
             >
@@ -955,7 +996,7 @@ onBeforeUnmount(() => {
                 >
 
                   <td> 
-                    <div class="d-flex flex-row gap-2 align-center my-2 ms-2">
+                    <div class="d-flex flex-row gap-2 align-center my-2" :class="$vuetify.display.mdAndDown ? 'ms-0' : 'ms-2'">
                       <VAvatar
                         size="40"
                         variant="flat"
@@ -1052,7 +1093,21 @@ onBeforeUnmount(() => {
   </section>
 </template>
 
+<style lang="scss">
+
+  .contact-panel-title .v-expansion-panel-title__icon, 
+  .contact-panel-title .v-expansion-panel-title__icon svg {
+    width: 12px;
+    height: 12px;
+  }
+</style>
+
 <style lang="scss" scoped>
+
+  .border-expansion-panel {
+    border-bottom: 1px solid #F0F4F2;
+    border-radius: 0 !important;
+  }
 
   .contact-layout__sidebar {
     width: 100%;
@@ -1064,15 +1119,40 @@ onBeforeUnmount(() => {
       max-width: 45%;
       padding-right: 24px
     }
+
+    .text-contact {
+      font-weight: 400;
+      font-size: 16px;
+      line-height: 100%;
+      letter-spacing: 0;
+      color: #878787;
+      text-wrap: auto;
+    }
+
+       
+  .text-company-title {
+    font-weight: 700;
+    font-size: 26px;
+    line-height: 100%;
+    letter-spacing: -0.4px;
+    color: #1C2925;
+  }
+  }
+
+  .text-company-title {
+    font-weight: 700;
+    font-size: 20px;
+    line-height: 24px;
+    letter-spacing: -0.3px;
+    color: #1C2925;
   }
 
   .text-contact {
     font-weight: 400;
-    font-size: 16px;
-    line-height: 100%;
-    letter-spacing: 0;
+    font-size: 13px;
+    line-height: 18.85px;
+    letter-spacing: 0px;
     color: #878787;
-    text-wrap: auto;
   }
 
   :deep(.clients-pending-mobile-fullscreen) {
@@ -1104,9 +1184,35 @@ onBeforeUnmount(() => {
     padding-bottom: 0 !important;
   }
 
+  @media (max-width: 1023px) {
+    .contacts-card {
+      padding-bottom: calc(88px + var(--safe-area-bottom, 0px)) !important;
+    }
+  }
+
   .card-list {
     border-radius: 14px;
     background-color: #F5F8F6;
+    contain: size;
+    min-height: 0;
+  }
+
+  .card-list > :deep(.v-table) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .card-list :deep(.v-table__wrapper) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   .card-list-text {
@@ -1117,20 +1223,44 @@ onBeforeUnmount(() => {
     color: #00624E;
   }
 
+  .contacts-card-content-mobile {
+    background-color: #EAFBF3;
+  }
+
+  .contact-files-card:not(.contact-content-card-mobile) {
+    border-top-left-radius: 0 !important;
+  }
+
+  .contact-content-card-mobile {
+    border-radius: 24px 24px 0 0 !important;
+    margin: 0 !important;
+    padding: 16px 16px 0 !important;
+  }
+
+  .contact-retention {
+    border-radius: 14px;
+    background-color: #F5F8F6;
+  }
+
+  .contact-retention-mobile {
+    border-radius: 16px;
+    background-color: #EAF4EF;
+
+    .card-list-text,
+    .text-clean_at {
+      font-weight: 400;
+      font-size: 12.5px;
+      line-height: 18.13px;
+      letter-spacing: 0;
+    }
+  }
+
   .search {
     width: 100% !important;
   }
 
   .v-table{
     background-color: transparent !important;
-  }
-
-  .text-company-title {
-    font-weight: 700;
-    font-size: 26px;
-    line-height: 100%;
-    letter-spacing: -0.4px;
-    color: #1C2925;
   }
 
   .text-company {
@@ -1197,7 +1327,7 @@ onBeforeUnmount(() => {
 
   .contact-info-grid {
     display: grid;
-    gap: 8px; /* Add some spacing between grid items */
+    gap: 16px; /* Add some spacing between grid items */
     grid-template-columns: repeat(12, 1fr);
   }
 
@@ -1239,7 +1369,7 @@ onBeforeUnmount(() => {
     border-radius: 20px !important;
   }
 
-  .text-contact-details{
+  .text-contact-details {
     font-weight: 400;
     font-size: 13px;
     color: #6E9383;

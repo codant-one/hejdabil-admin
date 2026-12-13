@@ -13,6 +13,7 @@ use Throwable;
 
 /**
  * php artisan db:seed --class=ArchivedContactTestSeeder
+ * Creates five randomized fictional contacts, each with five PDF files.
  */
 class ArchivedContactTestSeeder extends Seeder
 {
@@ -22,14 +23,15 @@ class ArchivedContactTestSeeder extends Seeder
             throw new RuntimeException('This seeder creates test data and cannot run in production.');
         }
 
-        $planId = DB::table('plans')->orderBy('id')->value('id');
-        $stateId = DB::table('states')->where('label', 'paid')->value('id');
-        $payoutStateId = DB::table('payout_states')->where('label', 'paid')->value('id');
+        $planIds = DB::table('plans')->pluck('id')->all();
+        $stateIds = DB::table('states')->whereIn('label', ['unpaid', 'paid', 'overdue', 'credit'])->pluck('id')->all();
+        $payoutStateIds = DB::table('payout_states')->whereIn('label', ['created', 'sent', 'cancel', 'paid', 'failed', 'expired'])->pluck('id')->all();
 
-        if (!$planId || !$stateId || !$payoutStateId) {
-            throw new RuntimeException('A plan, paid state, and paid payout state are required before running this seeder.');
+        if (!$planIds || !$stateIds || !$payoutStateIds) {
+            throw new RuntimeException('A plan, billing state, and payout state are required before running this seeder.');
         }
 
+        $faker = fake('sv_SE');
         $pdf = new FPDF();
         $pdf->AddPage();
         $pdf->SetFont('Arial', '', 14);
@@ -38,51 +40,54 @@ class ArchivedContactTestSeeder extends Seeder
         $contents = $pdf->Output('S');
 
         $disk = Storage::disk('public');
-        $directory = 'test-data/archived-contacts/'.Str::uuid();
         $writtenPaths = [];
 
         try {
-            $contact = DB::transaction(function () use ($planId, $stateId, $payoutStateId, $disk, $directory, $contents, &$writtenPaths) {
-                $contact = ArchivedContact::create([
-                    'original_user_id' => 0,
-                    'plan_id' => $planId,
-                    'avatar_id' => 5,
-                    'full_name' => 'Test Contact',
-                    'email' => 'archived-contact@example.test',
-                    'avatar' => '',
-                    'company' => 'Archived Company',
-                    'organization_number' => '000000-0000',
-                    'account_created_at' => now()->subYear(),
-                    'deleted_at' => now(),
-                    'retention_until' => now()->addYears(7),
-                ]);
+            DB::transaction(function () use ($planIds, $stateIds, $payoutStateIds, $faker, $disk, $contents, &$writtenPaths) {
+                for ($index = 0; $index < 5; $index++) {
+                    $directory = 'test-data/archived-contacts/'.Str::uuid();
+                    $deletedAt = now()->subDays($faker->numberBetween(0, 90))->subSeconds($faker->numberBetween(0, 86399));
+                    $createdAt = $deletedAt->copy()->subYears($faker->numberBetween(1, 5));
+                    $contact = ArchivedContact::create([
+                        'original_user_id' => $faker->numberBetween(1000000000, 2000000000),
+                        'plan_id' => $faker->randomElement($planIds),
+                        'avatar_id' => 5,
+                        'full_name' => $faker->unique()->name(),
+                        'email' => Str::uuid().'@example.test',
+                        'avatar' => '',
+                        'company' => $faker->unique()->company(),
+                        'organization_number' => $faker->unique()->numerify('######-####'),
+                        'account_created_at' => $createdAt,
+                        'deleted_at' => $deletedAt,
+                        'retention_until' => $deletedAt->copy()->addYears(7),
+                    ]);
 
-                $types = [
-                    'billings' => ['state_id' => $stateId],
-                    'agreements' => ['signature_status' => 'signed'],
-                    'documents' => ['signature_status' => 'signed'],
-                    'payouts' => ['payout_state_id' => $payoutStateId],
-                    'invoices' => ['state_id' => $stateId],
-                ];
+                    $signatureStatuses = ['created', 'sent', 'signed', 'delivered', 'reviewed', 'delivery_issues', 'failed', 'cancelled'];
+                    $types = [
+                        'billings' => ['state_id' => $faker->randomElement($stateIds)],
+                        'agreements' => ['signature_status' => $faker->randomElement($signatureStatuses)],
+                        'documents' => ['signature_status' => $faker->randomElement($signatureStatuses)],
+                        'payouts' => ['payout_state_id' => $faker->randomElement($payoutStateIds)],
+                        'invoices' => ['state_id' => $faker->randomElement($stateIds)],
+                    ];
 
-                foreach ($types as $type => $attributes) {
-                    $name = $type.'.pdf';
-                    $path = $directory.'/'.$name;
-                    $writtenPaths[] = $path;
+                    foreach ($types as $type => $attributes) {
+                        $name = $type.'-'.Str::lower(Str::random(8)).'.pdf';
+                        $path = $directory.'/'.$name;
+                        $writtenPaths[] = $path;
 
-                    if (!$disk->put($path, $contents)) {
-                        throw new RuntimeException("Could not write test PDF: {$path}");
+                        if (!$disk->put($path, $contents)) {
+                            throw new RuntimeException("Could not write test PDF: {$path}");
+                        }
+
+                        $contact->files()->create(array_merge($attributes, [
+                            'name' => $name,
+                            'type' => $type,
+                            'file' => $path,
+                            'date' => $faker->dateTimeBetween($createdAt, $deletedAt)->format('Y-m-d H:i:s'),
+                        ]));
                     }
-
-                    $contact->files()->create(array_merge($attributes, [
-                        'name' => $name,
-                        'type' => $type,
-                        'file' => $path,
-                        'date' => now()->subMonth()->toDateTimeString(),
-                    ]));
                 }
-
-                return $contact;
             });
         } catch (Throwable $exception) {
             foreach ($writtenPaths as $path) {
@@ -94,6 +99,6 @@ class ArchivedContactTestSeeder extends Seeder
             throw $exception;
         }
 
-        $this->command?->info("Created test archived contact #{$contact->id} with five PDF files.");
+        $this->command?->info('Created five randomized test archived contacts with 25 PDF files.');
     }
 }

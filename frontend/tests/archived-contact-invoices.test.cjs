@@ -12,6 +12,54 @@ const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
 const ast = baseParse(descriptor.template.content)
 const formatters = readFileSync(path.join(__dirname, '../src/@core/utils/formatters.js'), 'utf8')
 const formatFileSize = new Function(`${formatters.match(/export const formatFileSize = bytes => \{[\s\S]*?\n\}/)[0].replace('export ', '')}; return formatFileSize`)()
+const formatDateSimple = new Function(`${formatters.match(/export const formatDateSimple = value => \{[\s\S]*?\n\}/)[0].replace('export ', '')}; return formatDateSimple`)()
+const formatActivityDateTime = new Function(`${descriptor.scriptSetup.content.match(/function formatActivityDateTime\(dateString\) \{[\s\S]*?\n\}/)[0]}; return formatActivityDateTime`)()
+
+test('deleted date omits time on mobile and preserves it on desktop', async () => {
+  const template = descriptor.template.content.match(/<span>\{\{ mdAndDown[\s\S]*?<\/span>/)[0]
+
+  for (const mobile of [true, false]) {
+    const app = Vue.createSSRApp({
+      setup: () => ({
+        mdAndDown: mobile,
+        selectedContact: { deleted_at: '2026-09-27T14:32:00' },
+        formatDateSimple,
+        formatActivityDateTime,
+      }),
+      render: Vue.compile(template),
+    })
+    assert.equal(await renderToString(app), mobile
+      ? '<span>27 sep 2026</span>'
+      : '<span>27 sep 2026, 14:32</span>')
+  }
+})
+
+test('mobile retention notice keeps the bold date in the sentence without a time', async () => {
+  const template = descriptor.template.content.match(/<VCardText\s+class="contact-retention [\s\S]*?<\/VCardText>/)[0]
+  for (const mobile of [true, false]) {
+    const app = Vue.createSSRApp({
+      setup: () => ({
+        mdAndDown: mobile,
+        selectedContact: { retention_until: '2033-12-31T14:32:00' },
+        formatDateSimple,
+        formatActivityDateTime,
+      }),
+      render: Vue.compile(template),
+    })
+    app.component('VCardText', { render() { return Vue.h('div', this.$attrs, this.$slots.default?.()) } })
+    app.component('VIcon', { render() { return Vue.h('i', this.$attrs) } })
+    const html = await renderToString(app)
+    if (mobile) {
+      assert.match(html.replace(/<[^>]*>/g, ''), /Sparas enligt lagstadgad lagringstid och raderas automatiskt\s+31 dec 2033\./)
+      assert.match(html, /contact-retention-mobile/)
+      assert.doesNotMatch(html, /14:32|Arkivet sparas/)
+    } else {
+      assert.match(html, /Arkivet sparas enligt lagstadgad lagringstid och raderas automatiskt\./)
+      assert.match(html, /31 dec 2033\./)
+      assert.doesNotMatch(html, /contact-retention-mobile/)
+    }
+  }
+})
 
 function findCategoryCard(node, type) {
   for (const child of node.children || []) {

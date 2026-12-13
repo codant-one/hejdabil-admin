@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\ArchivedContactController;
+use App\Models\SupplierActivity;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -26,6 +28,28 @@ class ArchivedContactListingTest extends TestCase
         ]);
         DB::purge('sqlite');
 
+        $user = new class {
+            public int $id = 42;
+
+            public function getRoleNames()
+            {
+                return collect(['Admin']);
+            }
+        };
+        Auth::shouldReceive('check')->andReturn(true);
+        Auth::shouldReceive('user')->andReturn($user);
+
+        Schema::create('supplier_activities', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->unsignedBigInteger('supplier_id')->nullable();
+            $table->unsignedBigInteger('entity_id');
+            foreach (['entity_type', 'action_type', 'title', 'description', 'icon', 'route', 'metadata'] as $field) {
+                $table->text($field)->nullable();
+            }
+            $table->timestamps();
+        });
+
         Schema::create('states', function (Blueprint $table) {
             $table->id();
             $table->string('name');
@@ -43,6 +67,7 @@ class ArchivedContactListingTest extends TestCase
         Schema::create('archived_contacts', function (Blueprint $table) {
             $table->id();
             $table->string('full_name');
+            $table->string('company');
         });
         Schema::create('archived_contact_files', function (Blueprint $table) {
             $table->id();
@@ -56,8 +81,8 @@ class ArchivedContactListingTest extends TestCase
         });
 
         DB::table('archived_contacts')->insert([
-            ['id' => 1, 'full_name' => 'First'],
-            ['id' => 2, 'full_name' => 'Second'],
+            ['id' => 1, 'full_name' => 'First', 'company' => 'First Company'],
+            ['id' => 2, 'full_name' => 'Second', 'company' => 'Second Company'],
         ]);
         DB::table('archived_contact_files')->insert([
             ['id' => 1, 'archived_contact_id' => 1, 'type' => 'documents', 'name' => 'First document'],
@@ -126,6 +151,7 @@ class ArchivedContactListingTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $contact = $response->getData()->data->contacts->data[0];
         $this->assertSame([], File::files(storage_path('app/tmp')));
+        $this->assertSame(0, SupplierActivity::count());
 
         foreach ($contact->files as $file) {
             $this->assertSame($originalSizes[$file->id], $file->size_bytes);
@@ -134,6 +160,23 @@ class ArchivedContactListingTest extends TestCase
         foreach (['documents', 'invoices', 'billings', 'agreements', 'payouts'] as $type) {
             $download = $controller->downloadZip(Request::create('/', 'POST', ['id' => 1, 'type' => $type]));
             $this->assertSame(200, $download->getStatusCode());
+            $activity = SupplierActivity::latest('id')->firstOrFail();
+            $this->assertSame(42, $activity->user_id);
+            $this->assertNull($activity->supplier_id);
+            $this->assertSame(1, $activity->entity_id);
+            $this->assertSame('contacts', $activity->entity_type);
+            $this->assertSame('download_archived_contact', $activity->action_type);
+            $this->assertSame('/dashboard/admin/contacts', $activity->route);
+            $this->assertStringContainsString('First Company', $activity->title);
+            $metadata = json_decode($activity->metadata, true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame(1, $metadata['archived_contact_id']);
+            $this->assertSame('First Company', $metadata['company']);
+            $this->assertSame('First', $metadata['full_name']);
+            $this->assertSame($type, $metadata['file_type']);
+            $this->assertSame(
+                array_map(fn ($file) => $file->id, $contact->files_by_type->{$type}),
+                $metadata['file_ids']
+            );
             $zipPath = $download->getFile()->getPathname();
             $this->assertSame(filesize($zipPath), $contact->zip_sizes_by_type->{$type});
             $this->assertLessThan(
@@ -154,6 +197,10 @@ class ArchivedContactListingTest extends TestCase
 
         $download = $controller->downloadZip(Request::create('/', 'POST', ['id' => 1]));
         $this->assertSame(200, $download->getStatusCode());
+        $this->assertSame(6, SupplierActivity::count());
+        $metadata = json_decode(SupplierActivity::latest('id')->firstOrFail()->metadata, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertNull($metadata['file_type']);
+        $this->assertSame(range(1, 6), $metadata['file_ids']);
         $zipPath = $download->getFile()->getPathname();
         $zip = new ZipArchive();
         $this->assertTrue($zip->open($zipPath));
@@ -177,6 +224,46 @@ class ArchivedContactListingTest extends TestCase
 
         $download = $controller->downloadZip(Request::create('/', 'POST', ['id' => 1, 'type' => 'documents']));
         $this->assertSame(404, $download->getStatusCode());
+        $this->assertSame(0, SupplierActivity::count());
+        $download = $controller->downloadZip(Request::create('/', 'POST', ['id' => 2]));
+        $this->assertSame(404, $download->getStatusCode());
+        $this->assertSame(0, SupplierActivity::count());
+    }
+
+    private function prepareDownloadFile(): void
+    {
+        $this->storageRoot = sys_get_temp_dir().DIRECTORY_SEPARATOR.'archive-audit-'.Str::uuid();
+        $this->app->useStoragePath($this->storageRoot);
+        File::ensureDirectoryExists(storage_path('app/public'));
+        File::put(storage_path('app/public/test.pdf'), 'Test PDF content');
+        DB::table('archived_contact_files')->where('id', 1)->update(['file' => 'test.pdf']);
+    }
+
+    public function test_download_activity_only_includes_available_files(): void
+    {
+        $this->prepareDownloadFile();
+        $download = (new ArchivedContactController)->downloadZip(Request::create('/', 'POST', ['id' => 1, 'type' => 'documents']));
+
+        $this->assertSame(200, $download->getStatusCode());
+        $this->assertSame(1, SupplierActivity::count());
+        $metadata = json_decode(SupplierActivity::firstOrFail()->metadata, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame([1], $metadata['file_ids']);
+        $this->assertSame('documents', $metadata['file_type']);
+        File::delete($download->getFile()->getPathname());
+    }
+
+    public function test_failed_activity_write_removes_the_zip_and_does_not_return_a_download(): void
+    {
+        $this->prepareDownloadFile();
+        DB::unprepared("CREATE TRIGGER fail_download_activity BEFORE INSERT ON supplier_activities
+            BEGIN SELECT RAISE(FAIL, 'activity failure'); END");
+
+        $download = (new ArchivedContactController)->downloadZip(Request::create('/', 'POST', ['id' => 1]));
+
+        $this->assertSame(500, $download->getStatusCode());
+        $this->assertFalse($download->getData()->success);
+        $this->assertSame(0, SupplierActivity::count());
+        $this->assertSame([], File::files(storage_path('app/tmp')));
     }
 
     public function test_archive_listing_and_file_listing_include_the_correct_state_relations(): void

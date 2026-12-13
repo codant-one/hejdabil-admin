@@ -17,6 +17,7 @@ use Spatie\Permission\Middlewares\PermissionMiddleware;
 
 use App\Models\ArchivedContact;
 use App\Models\ArchivedContactFile;
+use App\Models\SupplierActivity;
 
 class ArchivedContactController extends Controller
 {
@@ -222,6 +223,7 @@ class ArchivedContactController extends Controller
 
     public function downloadZip(Request $request)
     {
+        $zipPath = null;
         try {
             $files = ArchivedContactFile::where('archived_contact_id', $request->id)
                         ->where( function ($query) use ($request) {
@@ -237,6 +239,7 @@ class ArchivedContactController extends Controller
                 ], 404);
             }
 
+            $contact = ArchivedContact::findOrFail($request->id);
             $this->addFileSizes($files);
             $zipPath = $this->createZip($files);
             if ($zipPath === null) {
@@ -246,10 +249,36 @@ class ArchivedContactController extends Controller
                 ], 404);
             }
 
-            return response()->download($zipPath, 'files.zip', [
+            $response = response()->download($zipPath, 'files.zip', [
                 'Content-Type' => 'application/zip',
             ])->deleteFileAfterSend(true);
+
+            SupplierActivity::createActivity([
+                'entity_id' => $contact->id,
+                'entity_type' => 'contacts',
+                'action_type' => 'download_contact',
+                'title' => 'Kontoarkiv för '.$contact->company.' nedladdat',
+                'description' => 'Dokument från kontoarkivet har laddats ner som ZIP.',
+                'icon' => 'custom-dokument-ilager',
+                'route' => '/dashboard/admin/contacts',
+                'metadata' => json_encode([
+                    'archived_contact_id' => $contact->id,
+                    'company' => $contact->company,
+                    'full_name' => $contact->full_name,
+                    'file_type' => $request->input('type'),
+                    'file_ids' => $files->whereNotNull('size_bytes')->pluck('id')->all(),
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            return $response;
         } catch (\Throwable $ex) {
+            if ($zipPath !== null && is_file($zipPath)) {
+                $this->deleteTemporaryZip($zipPath);
+            }
+            Log::error('Archived contact ZIP download failed.', [
+                'archived_contact_id' => $request->id,
+                'exception' => $ex,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'server_error '.$ex->getMessage(),

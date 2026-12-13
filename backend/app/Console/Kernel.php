@@ -57,6 +57,16 @@ class Kernel extends ConsoleKernel
                  ->at('00:00')
                  ->withoutOverlapping();
 
+        $schedule->command('suppliers:delete-account')
+                 ->daily()
+                 ->at('00:00')
+                 ->withoutOverlapping();
+
+        $schedule->command('archived-contacts:purge-expired')
+                 ->daily()
+                 ->at('00:00')
+                 ->withoutOverlapping();
+
     }
 
     /**
