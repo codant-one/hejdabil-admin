@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use RuntimeException;
+use ZipArchive;
+
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use ZipArchive;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 
 use Spatie\Permission\Middlewares\PermissionMiddleware;
 
@@ -29,7 +34,7 @@ class ArchivedContactController extends Controller
 
             $limit = $request->has('limit') ? $request->limit : 10;
         
-            $query = ArchivedContact::with('files')
+            $query = ArchivedContact::with(['files.state', 'files.payoutState'])
                         ->withCount('files')
                         ->applyFilters(
                                 $request->only([
@@ -52,7 +57,27 @@ class ArchivedContactController extends Controller
             }
 
             $archived->getCollection()->each(function ($contact) {
-                $contact->setAttribute('files_by_type', (object) $contact->files->groupBy('type')->toArray());
+                $this->addFileSizes($contact->files);
+                $groups = $contact->files->groupBy('type');
+                $zipSizes = $groups->map(function ($files) {
+                    $zipPath = $this->createZip($files);
+                    if ($zipPath === null) {
+                        return null;
+                    }
+
+                    try {
+                        $size = filesize($zipPath);
+                        if ($size === false) {
+                            throw new RuntimeException('Could not read archive size.');
+                        }
+
+                        return $size;
+                    } finally {
+                        $this->deleteTemporaryZip($zipPath);
+                    }
+                });
+                $contact->setAttribute('files_by_type', (object) $groups->toArray());
+                $contact->setAttribute('zip_sizes_by_type', (object) $zipSizes->toArray());
             });
 
             return response()->json([
@@ -69,6 +94,12 @@ class ArchivedContactController extends Controller
               'message' => 'database_error',
               'exception' => $ex->getMessage()
             ], 500);
+        } catch (RuntimeException $ex) {
+            return response()->json([
+                'success' => false,
+                'message' => 'server_error',
+                'exception' => $ex->getMessage(),
+            ], 500);
         }
     }
 
@@ -81,7 +112,8 @@ class ArchivedContactController extends Controller
 
             $limit = $request->has('limit') ? $request->limit : 10;
         
-            $query = ArchivedContactFile::where('archived_contact_id', $request->id)
+            $query = ArchivedContactFile::with(['state', 'payoutState'])
+                        ->where('archived_contact_id', $request->id)
                         ->where( function ($query) use ($request) {
                             if ($request->has('file_type')) {
                                 $query->where('type', $request->file_type);
@@ -107,6 +139,8 @@ class ArchivedContactController extends Controller
                 $archived = $query->paginate($limit);
             }
 
+            $this->addFileSizes($archived->getCollection());
+
             return response()->json([
                 'success' => true,
                 'data' => [
@@ -120,6 +154,12 @@ class ArchivedContactController extends Controller
               'success' => false,
               'message' => 'database_error',
               'exception' => $ex->getMessage()
+            ], 500);
+        } catch (RuntimeException $ex) {
+            return response()->json([
+                'success' => false,
+                'message' => 'server_error',
+                'exception' => $ex->getMessage(),
             ], 500);
         }
     }
@@ -197,50 +237,9 @@ class ArchivedContactController extends Controller
                 ], 404);
             }
 
-            $tmpDir = storage_path('app/tmp');
-            if (!is_dir($tmpDir))
-                mkdir($tmpDir, 0775, true);
-
-            $zipPath = $tmpDir.DIRECTORY_SEPARATOR.'agreements_'.Str::uuid().'.zip';
-            $zip = new ZipArchive();
-
-            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Kunde inte skapa zip-filen.',
-                ], 500);
-            }
-
-            $addedFiles = 0;
-            $usedEntryNames = [];
-
-            foreach ($files as $file) {
-                $relativeFilePath = ltrim((string) ($file->file ?? ''), '/');
-
-                if ($relativeFilePath === '')
-                    continue;
-
-                $absoluteFilePath = storage_path('app/public/'.$relativeFilePath);
-
-                if (!is_file($absoluteFilePath))
-                    continue;
-
-                $entryName = basename($relativeFilePath);
-
-                if (isset($usedEntryNames[$entryName]))
-                    $entryName = $file->id.'_'.$entryName;
-
-                $usedEntryNames[$entryName] = true;
-                $zip->addFile($absoluteFilePath, $entryName);
-                $addedFiles++;
-            }
-
-            $zip->close();
-
-            if ($addedFiles === 0) {
-                if (is_file($zipPath))
-                    @unlink($zipPath);
-
+            $this->addFileSizes($files);
+            $zipPath = $this->createZip($files);
+            if ($zipPath === null) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Inga PDF-filer hittades för den valda kontakten.',
@@ -256,6 +255,76 @@ class ArchivedContactController extends Controller
                 'message' => 'server_error '.$ex->getMessage(),
                 'exception' => $ex->getMessage()
             ], 500);
+        }
+
+    }
+
+    private function addFileSizes(Collection $files): void
+    {
+        foreach ($files as $file) {
+            $relativePath = ltrim((string) $file->file, '/');
+            $path = storage_path('app/public/'.$relativePath);
+            if ($relativePath === '' || !is_file($path)) {
+                Log::warning('Archived contact file is unavailable.', ['file_id' => $file->id]);
+                $file->setAttribute('size_bytes', null);
+                continue;
+            }
+
+            $size = filesize($path);
+            if ($size === false) {
+                throw new RuntimeException("Could not read archived file size: {$file->id}");
+            }
+            $file->setAttribute('size_bytes', $size);
+        }
+    }
+
+    private function createZip(Collection $files): ?string
+    {
+        $files = $files->filter(fn ($file) => $file->size_bytes !== null);
+        if ($files->isEmpty()) {
+            return null;
+        }
+
+        File::ensureDirectoryExists(storage_path('app/tmp'));
+        $zipPath = storage_path('app/tmp/agreements_'.Str::uuid().'.zip');
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            throw new RuntimeException('Kunde inte skapa zip-filen.');
+        }
+
+        $completed = false;
+        try {
+            $usedEntryNames = [];
+            foreach ($files as $file) {
+                $relativePath = ltrim((string) $file->file, '/');
+                $entryName = basename($relativePath);
+                if (isset($usedEntryNames[$entryName])) {
+                    $entryName = $file->id.'_'.$entryName;
+                }
+                $usedEntryNames[$entryName] = true;
+                if (!$zip->addFile(storage_path('app/public/'.$relativePath), $entryName)) {
+                    throw new RuntimeException("Could not add archived file to ZIP: {$file->id}");
+                }
+            }
+            $completed = true;
+        } finally {
+            $closed = $zip->close();
+            if ((!$completed || !$closed) && is_file($zipPath)) {
+                $this->deleteTemporaryZip($zipPath);
+            }
+        }
+
+        if (!$closed) {
+            throw new RuntimeException('Could not finalize archive.');
+        }
+
+        return $zipPath;
+    }
+
+    private function deleteTemporaryZip(string $path): void
+    {
+        if (!File::delete($path)) {
+            throw new RuntimeException('Could not remove temporary archive.');
         }
     }
 }

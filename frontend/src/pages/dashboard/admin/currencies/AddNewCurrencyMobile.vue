@@ -1,6 +1,5 @@
 <script setup>
 
-import { PerfectScrollbar } from 'vue3-perfect-scrollbar'
 import { requiredValidator } from '@/@core/utils/validators'
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg"
 
@@ -32,10 +31,6 @@ const isEdit = ref(false)
 
 const initialData = ref(null)
 const isConfirmLeaveVisible = ref(false)
-
-const getTitle = computed(() => {
-  return isEdit.value ? 'Uppdatera valuta': 'Lägg till valuta'
-})
 
 const currentData = computed(() => ({
   id: id.value,

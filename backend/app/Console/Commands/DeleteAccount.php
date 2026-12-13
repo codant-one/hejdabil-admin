@@ -296,6 +296,7 @@ class DeleteAccount extends Command
                 'name' => $this->extractFileName($billing->file),
                 'type' => 'billings',
                 'file' => $billing->file,
+                'date' => $billing->created_at
             ]);
         }
     }
@@ -311,6 +312,7 @@ class DeleteAccount extends Command
                 'name' => $this->extractFileName($agreement->file),
                 'type' => 'agreements',
                 'file' => $agreement->file,
+                'date' => $agreement->created_at
             ]);
         }
     }
@@ -326,6 +328,7 @@ class DeleteAccount extends Command
                 'name' => $this->extractFileName($document->file),
                 'type' => 'documents',
                 'file' => $document->file,
+                'date' => $document->created_at
             ]);
         }
     }
@@ -341,6 +344,7 @@ class DeleteAccount extends Command
                 'name' => $this->extractFileName($invoice->file),
                 'type' => 'invoices',
                 'file' => $invoice->file,
+                'date' => $invoice->created_at
             ]);
         }
     }
@@ -356,6 +360,7 @@ class DeleteAccount extends Command
                 'name' => $this->extractFileName($payout->image),
                 'type' => 'payouts',
                 'file' => $payout->image,
+                'date' => $payout->created_at
             ]);
         }
     }

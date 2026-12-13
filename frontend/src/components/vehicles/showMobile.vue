@@ -4,6 +4,7 @@ import { FreeMode, Navigation, Thumbs, Scrollbar } from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/vue';
 import { Carousel, Slide } from 'vue3-carousel'
 import { formatNumber, formatNumberInteger } from '@/@core/utils/formatters'
+import { resolveVehicleStatus as resolveStatus } from '@/@core/utils/status'
 import car from '@images/car.png'
 
 import 'swiper/css';
@@ -198,17 +199,6 @@ watchEffect(async () => {
         }
     }
 })
-
-const resolveStatus = () => {
-    if (state_id.value === 10)
-        return { class: 'pending' }
-    if (state_id.value === 11)
-        return { class: 'info' } 
-    if (state_id.value === 12)
-        return { class: 'success' }  
-    if (state_id.value === 13)
-        return { class: 'success' }
-}
 
 const mediaSlides = computed(() => {
     const imgs = vehicleImages.value.map(i => ({
@@ -517,7 +507,7 @@ const setThumbsSwiper = (swiper) => {
                                                     <span class="subtitle-detail">
                                                         <div
                                                             class="status-chip"
-                                                            :class="`status-chip-${resolveStatus()?.class}`"
+                                                            :class="`status-chip-${resolveStatus(state_id)?.class}`"
                                                         >
                                                             {{ vehicle.state.name }}
                                                         </div>

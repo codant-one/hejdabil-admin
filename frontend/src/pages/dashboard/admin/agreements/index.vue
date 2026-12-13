@@ -10,14 +10,15 @@ import { getAgreementSmsVisibilityCacheKey, loadAgreementSmsActionPreference } f
 import { excelParser } from '@/plugins/csv/excelParser'
 import { themeConfig } from '@themeConfig'
 import { formatNumber } from '@/@core/utils/formatters'
+import { resolveSignatureStatus as resolveStatus } from '@/@core/utils/status'
 import { useRoute } from 'vue-router'
 import { openOrDownloadFile } from '@/composables/useFileDownload'
+import { usePdfPagination, usePdfSource } from '@/composables/usePdfSource'
 import Toaster from "@/components/common/Toaster.vue";
 import router from '@/router'
 import VuePdfEmbed from '@/plugins/vuePdfEmbed'
 import PdfLoadState from '@/components/common/PdfLoadState.vue'
 import PdfPageNav from '@/components/common/PdfPageNav.vue'
-import { usePdfPagination, usePdfSource } from '@/composables/usePdfSource'
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
 import PresetAvatarImage from "@/components/common/PresetAvatarImage.vue";
 import ExportDateMenu from '@/components/common/ExportDateMenu.vue'
@@ -863,63 +864,6 @@ const downloadCSV = async () => {
 
   isRequestOngoing.value = false
 
-}
-
-const resolveStatus = state => {
-  if (state === 'created')
-    return { 
-      name: 'Skapad',
-      class: 'info',
-      icon: 'custom-star'
-    }
-  if (state === 'sent')
-    return { 
-      name: 'Skickad',
-      class: 'success',
-      icon: 'custom-forward'
-    }
-  if (state === 'signed')
-    return { 
-      name: 'Signerad',
-      class: 'success',
-      icon: 'custom-signature'
-    }
-  if (state === 'pending')
-    return { 
-      name: 'Skapad',
-      class: 'info',
-      icon: 'custom-star'
-    }
-  if (state === 'delivered')
-    return { 
-      name: 'Levererad',
-      class: 'success',
-      icon: 'custom-check-mark-2'
-    }
-  if (state === 'reviewed')
-    return { 
-      name: 'Granskad',
-      class: 'info',
-      icon: 'custom-eye'
-    }
-  if (state === 'delivery_issues')
-    return { 
-      name: 'Leveransproblem',
-      class: 'pending',
-      icon: 'custom-risk'
-    }
-  if (state === 'failed')
-    return { 
-      name: 'Misslyckades',
-      class: 'error',
-      icon: 'custom-close'
-    }
-  if (state === 'cancelled')
-    return {
-      name: 'Annullerad',
-      class: 'error',
-      icon: 'custom-signature-off'
-    }
 }
 
 const handleAdminPdfClick = (event) => {
@@ -3004,7 +2948,7 @@ onBeforeUnmount(() => {
                   class="snake-file-btn" 
                   @click="openTrackerPreview"
                 >
-                  <VIcon icon="custom-pdf-2" size="14" />
+                  <VIcon icon="custom-pdf-outlined" size="14" />
                   <span>{{ item.eventType === 'created' ? trackerAgreement.file?.split('/').pop() : 'Signerad PDF' }}</span>
                 </div>
               </div>

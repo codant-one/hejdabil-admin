@@ -4,6 +4,7 @@ import { reactive, ref } from "vue";
 import { useDisplay } from "vuetify";
 import { useActivitiesStore } from '@/stores/useActivities'
 import { canWithPlan } from '@/@layouts/plugins/casl'
+import { resolveTrashStatus as resolveStatus } from '@/@core/utils/status'
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
 
 const { width: windowWidth } = useWindowSize();
@@ -237,22 +238,6 @@ const updateStateId = (newModuleId) => {
   filtreraMobile.value = false;
 };
 
-const resolveStatus = deleted_at => {
-  
-  if (!deleted_at)
-    return { class: 'warning', days: 0, text: 'dagar' }
-
-  const deletedDate = new Date(deleted_at)
-  const now = new Date()
-  const diffInDays = Math.floor((now - deletedDate) / (1000 * 60 * 60 * 24))
-
-  var text = diffInDays > 1 || diffInDays === 0 ? 'dagar' : 'dag'
-
-  if (diffInDays > 5)
-    return { class: 'days', days: diffInDays, text: text }
-  return { class: 'warning', days: diffInDays, text: text }
-}
-
 const showRestoreDialog = registerData => {
   isConfirmRestoreDialogVisible.value = true
   selectedRegister.value = { ...registerData }
@@ -386,7 +371,7 @@ function formatActivityDateTime(dateString) {
   yesterday.setDate(now.getDate() - 1)
 
   const rawDateLabel = date.toDateString() === now.toDateString()
-    ? 'Today'
+    ? 'Idag'
     : date.toDateString() === yesterday.toDateString()
       ? 'Igår'
       : date.toLocaleDateString('sv-SE', {

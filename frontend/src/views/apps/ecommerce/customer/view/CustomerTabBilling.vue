@@ -7,6 +7,7 @@ import { excelParser } from '@/plugins/csv/excelParser'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
 import { emailValidator } from '@/@core/utils/validators'
 import { openOrDownloadFile } from '@/composables/useFileDownload'
+import { resolveBillingStatus as resolveStatus } from '@/@core/utils/status'
 import PresetAvatarImage from "@/components/common/PresetAvatarImage.vue";
 import refreshAvatar from "@/assets/images/avatars/refresh-2.svg";
 import ExportDateMenu from '@/components/common/ExportDateMenu.vue'
@@ -420,17 +421,6 @@ const kreditera = async () => {
   } finally {
     emit("loading", false);
   }
-}
-
-const resolveStatus = state_id => {
-  if (state_id === 4)
-    return { class: 'pending' }
-  if (state_id === 7)
-    return { class: 'success' }
-  if (state_id === 8)
-    return { class: 'error' }
-  if (state_id === 9)
-    return { class: 'error' }
 }
 
 const toYmd = value => {

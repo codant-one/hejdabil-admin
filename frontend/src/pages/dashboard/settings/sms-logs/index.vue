@@ -2,6 +2,7 @@
 
 import { themeConfig } from '@themeConfig'
 import { formatDateTimeShortMonth } from '@/@core/utils/formatters'
+import { resolveSmsBillingStatus as resolveStatus } from '@/@core/utils/status'
 import AppDateTimePicker from '@/@core/components/AppDateTimePicker.vue'
 import LoadingOverlay from '@/components/common/LoadingOverlay.vue'
 import SmsMessages from '@/api/smsMessages'
@@ -242,13 +243,6 @@ function resetFilters() {
   filterSupplierScope.value = 'all'
   filterDateRange.value = resolveCurrentDateRange()
   applyFilters()
-}
-
-const resolveStatus = item => {
-  if (Number(item?.billable_count) > 0)
-    return { class: 'success' }
-  if (Number(item?.billable_count) === 0)
-    return { class: 'error' }
 }
 
 function resolveSourceLabel(item) {

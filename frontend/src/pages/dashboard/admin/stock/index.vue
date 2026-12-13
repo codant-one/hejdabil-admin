@@ -13,6 +13,7 @@ import { formatNumber, formatNumberInteger } from '@/@core/utils/formatters'
 import { yearValidator, requiredValidator } from '@/@core/utils/validators'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
 import { openOrDownloadFile } from '@/composables/useFileDownload'
+import { resolveStockStatus as resolveStatus } from '@/@core/utils/status'
 import html2pdf from 'html2pdf.js'
 import show from "@/components/vehicles/show.vue";
 import showMobile from "@/components/vehicles/showMobile.vue";
@@ -914,15 +915,6 @@ const isStockSupplierDeleted = vehicle => {
   return !!vehicle?.supplier?.deleted_at || !!vehicle?.supplier?.user?.deleted_at;
 };
 
-const resolveStatus = state_id => {
-  if (state_id === 10)
-    return { class: 'pending' }
-  if (state_id === 11)
-    return { class: 'info' }   
-  if (state_id === 13)
-    return { class: 'success' }
-}
-
 function resizeSectionToRemainingViewport() {
   const el = sectionEl.value;
   if (!el) return;
@@ -1236,7 +1228,7 @@ onBeforeUnmount(() => {
               </VTooltip>
               <span v-else>{{ vehicle.comments }}</span>
             </td>
-            <td class="text-center text-wrap d-flex justify-center align-center" style="width: 120px;" v-if="isColVisible('state')"> 
+            <td class="text-center text-wrap d-flex justify-center align-center" style="min-width: 120px;" v-if="isColVisible('state')"> 
               <div
                 class="status-chip"
                 :class="`status-chip-${resolveStatus(vehicle.state.id)?.class}`"

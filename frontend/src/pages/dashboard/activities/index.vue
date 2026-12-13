@@ -1054,7 +1054,7 @@ function formatActivityDateTime(dateString) {
   yesterday.setDate(now.getDate() - 1)
 
   const rawDateLabel = date.toDateString() === now.toDateString()
-    ? 'Today'
+    ? 'Idag'
     : date.toDateString() === yesterday.toDateString()
       ? 'Igår'
       : date.toLocaleDateString('sv-SE', {

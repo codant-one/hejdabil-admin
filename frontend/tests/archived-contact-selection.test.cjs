@@ -52,13 +52,20 @@ test('desktop selects the first contact and replaces a selection removed from th
 })
 
 test('desktop preserves the chosen contact and open folder when still in the list', async () => {
-  const { state } = createHarness()
+  const { state, store } = createHarness()
+  store.getContacts[1] = {
+    id: 2,
+    zip_sizes_by_type: { invoices: 44862 },
+    files_by_type: { invoices: [{ id: 7, size_bytes: 52642 }] },
+  }
   state.selectedContact.value = { id: 2 }
   state.selectedContactType.value = { type: 'invoices' }
   state.showSelectedContact.value = false
 
   await state.fetchData()
   assert.equal(state.selectedContact.value.id, 2)
+  assert.equal(state.selectedContact.value.zip_sizes_by_type.invoices, 44862)
+  assert.equal(state.selectedContact.value.files_by_type.invoices[0].size_bytes, 52642)
   assert.equal(state.selectedContactType.value.type, 'invoices')
   assert.equal(state.showSelectedContact.value, false)
 })

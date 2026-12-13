@@ -78,6 +78,7 @@ class ArchivedContactTestSeeder extends Seeder
                         'name' => $name,
                         'type' => $type,
                         'file' => $path,
+                        'date' => now()->subMonth()->toDateTimeString(),
                     ]));
                 }
 

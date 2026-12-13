@@ -10,6 +10,7 @@ import { useAppAbility } from '@/plugins/casl/useAppAbility';
 import { excelParser } from "@/plugins/csv/excelParser";
 import { themeConfig } from "@themeConfig";
 import { formatNumber, formatNumberInteger } from "@/@core/utils/formatters";
+import { resolveBillingStatus as resolveStatus } from '@/@core/utils/status'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
 import { getBillingSmsVisibilityCacheKey, loadBillingSmsActionPreference } from '@/@core/utils/smsVisibility'
 import { openOrDownloadFile } from '@/composables/useFileDownload'
@@ -470,17 +471,6 @@ const updateStateId = (newStateId) => {
   state_id.value = newStateId;
   filtreraMobile.value = false;
 };
-
-const resolveStatus = state_id => {
-  if (state_id === 4)
-    return { class: 'pending' }
-  if (state_id === 7)
-    return { class: 'success' }
-  if (state_id === 8)
-    return { class: 'error' }
-  if (state_id === 9)
-    return { class: 'error' }
-}
 
 const hasStatusTooltip = (stateId) => [7, 9].includes(stateId)
 

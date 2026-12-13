@@ -17,6 +17,13 @@ class ArchivedContactFile extends Model
         return $this->belongsTo(ArchivedContact::class);
     }
 
+    public function state() {
+        return $this->belongsTo(State::class);
+    }
+
+    public function payoutState() {
+        return $this->belongsTo(PayoutState::class);
+    }
 
     /**** Scopes ****/
     public function scopeWhereSearch($query, $search) {

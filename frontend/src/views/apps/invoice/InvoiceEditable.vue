@@ -4,11 +4,12 @@ import { themeConfig } from "@themeConfig";
 import { formatNumber } from "@/@core/utils/formatters";
 import { decimalRangeValidator, decimalTextFieldProps, handleDecimalTextFieldKeydown, handleNumericTextFieldKeydown, normalizeDecimalTextInput, normalizeNumericTextInput, numericRangeValidator, numericTextFieldProps } from "@/@core/utils/numericTextField";
 import { requiredValidator } from "@validators";
+import { resolveBillingStatus as resolveStatus } from '@/@core/utils/status'
+import { usePdfPagination, usePdfSource } from "@/composables/usePdfSource";
 import sampleFaktura from "@images/sample-faktura.jpg";
 import VuePdfEmbed from "@/plugins/vuePdfEmbed";
 import PdfLoadState from "@/components/common/PdfLoadState.vue";
 import PdfPageNav from "@/components/common/PdfPageNav.vue";
-import { usePdfPagination, usePdfSource } from "@/composables/usePdfSource";
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
 import draggable from "vuedraggable";
 import ExportDateMenu from '@/components/common/ExportDateMenu.vue'
@@ -864,17 +865,6 @@ const saveDiscount = () => {
 
   isConfirmDiscountVisible.value = false;
 };
-
-const resolveStatus = state_id => {
-  if (state_id === 4)
-    return { class: 'pending' }
-  if (state_id === 7)
-    return { class: 'success' }   
-  if (state_id === 8)
-    return { class: 'error' }
-  if (state_id === 9)
-    return { class: 'error' }
-}
 
 const handleBlur = (element) => {
   const defaults = {

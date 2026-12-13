@@ -63,6 +63,7 @@ class ArchivedContactTestSeederTest extends TestCase
             $table->string('name');
             $table->string('type');
             $table->string('file');
+            $table->string('date')->nullable();
             $table->timestamps();
         });
 
@@ -86,6 +87,8 @@ class ArchivedContactTestSeederTest extends TestCase
 
     public function test_it_creates_downloadable_pdfs_for_all_five_archive_types(): void
     {
+        $this->travelTo(now()->startOfSecond());
+
         (new ArchivedContactTestSeeder())->run();
         (new ArchivedContactTestSeeder())->run();
 
@@ -106,6 +109,7 @@ class ArchivedContactTestSeederTest extends TestCase
             $this->assertSame('signed', $files['documents']->signature_status);
 
             foreach ($files as $file) {
+                $this->assertSame(now()->subMonth()->toDateTimeString(), $file->date);
                 $this->assertSame($file->name, basename($file->file));
                 $this->assertTrue(Storage::disk('public')->exists($file->file));
                 $this->assertStringStartsWith('%PDF-', Storage::disk('public')->get($file->file));

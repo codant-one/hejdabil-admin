@@ -10,6 +10,8 @@ const { baseParse } = require('@vue/compiler-dom')
 const filename = path.join(__dirname, '../src/pages/dashboard/admin/contacts/index.vue')
 const { descriptor } = parse(readFileSync(filename, 'utf8'), { filename })
 const ast = baseParse(descriptor.template.content)
+const formatters = readFileSync(path.join(__dirname, '../src/@core/utils/formatters.js'), 'utf8')
+const formatFileSize = new Function(`${formatters.match(/export const formatFileSize = bytes => \{[\s\S]*?\n\}/)[0].replace('export ', '')}; return formatFileSize`)()
 
 function findCategoryCard(node, type) {
   for (const child of node.children || []) {
@@ -22,16 +24,21 @@ function findCategoryCard(node, type) {
     return node.loc.source
 }
 
-async function renderCard(invoices, mobile, type = 'invoices') {
+async function renderCard(invoices, mobile, type = 'invoices', zipSize = 2048) {
   const calls = []
   const downloads = []
   let onClick
   let onDownload
-  const contact = { id: 7, files_by_type: invoices === undefined ? {} : { [type]: invoices } }
+  const contact = {
+    id: 7,
+    files_by_type: invoices === undefined ? {} : { [type]: invoices },
+    zip_sizes_by_type: { [type]: zipSize },
+  }
   const app = Vue.createSSRApp({
     setup: () => ({
       selectedContact: contact,
       types: { invoices: 'Fakturahistorik' },
+      formatFileSize,
       showDownloadFolder: (...args) => calls.push(args),
       downloadSelectedZip: (...args) => downloads.push(args),
     }),
@@ -93,6 +100,7 @@ test('each download icon downloads only its category without opening the folder'
     for (const type of ['agreements', 'billings', 'documents', 'invoices', 'payouts']) {
       const files = [{ id: 1 }]
       const card = await renderCard(files, mobile, type)
+      assert.match(card.html, /ZIP · 2 kb/)
       assert.equal(card.clickDownload(), true)
       assert.deepEqual(card.downloads, [[card.contact, type]])
       assert.deepEqual(card.calls, [])
@@ -102,6 +110,31 @@ test('each download icon downloads only its category without opening the folder'
       assert.equal(card.downloads.length, 1)
     }
   }
+})
+
+test('archive sizes use the whole module ZIP and each original file independently', async () => {
+  for (const [size, expected] of [[4096, '4 kb'], [null, 'okand storlek']]) {
+    const header = descriptor.template.content.match(/<span class="text-selected-type-desc">[\s\S]*?<\/span>/)[0]
+    const fileInfo = descriptor.template.content.match(/<span class="text-files-date">[\s\S]*?<\/span>/)[0]
+    const state = {
+      files: [{ size_bytes: 1024 }],
+      selectedContact: { zip_sizes_by_type: { documents: size } },
+      selectedContactType: { type: 'documents' },
+      file: { size_bytes: size, date: '2026-09-24' },
+      formatFileSize,
+      formatDateSimple: () => '24 Sep 2026',
+    }
+    const render = template => renderToString(Vue.createSSRApp({
+      setup: () => state,
+      render: Vue.compile(template),
+    }))
+    assert.match(await render(header), new RegExp(`1 filer · ZIP · ${expected}`))
+    assert.match(await render(fileInfo), new RegExp(`24 sep 2026 · ${expected}`))
+  }
+
+  const card = await renderCard([{ id: 1 }], false, 'documents', null)
+  assert.match(card.html, /ZIP · okand storlek/)
+  assert.doesNotMatch(descriptor.template.content, /21 MB/)
 })
 
 test('company breadcrumb returns to the selected contact overview', async () => {

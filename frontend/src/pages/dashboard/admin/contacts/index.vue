@@ -5,7 +5,8 @@ import { useDisplay } from "vuetify";
 import { themeConfig } from '@themeConfig'
 import { useContactsStores } from '@/stores/useContacts'
 import { openOrDownloadFile } from '@/composables/useFileDownload'
-import { avatarText } from '@/@core/utils/formatters'
+import { avatarText, formatDateSimple, formatFileSize } from '@/@core/utils/formatters'
+import { resolveArchivedFileStatus } from '@/@core/utils/status'
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
 import ContactsApi from '@/api/contacts'
 
@@ -124,7 +125,10 @@ async function fetchData(cleanFilters = false) {
   totalPages.value = contactsStores.last_page
   totalContacts.value = contactsStores.contactsTotalCount
 
-  if (windowWidth.value >= 1024 && !contacts.value.some(contact => contact.id === selectedContact.value.id)) {
+  const refreshedContact = contacts.value.find(contact => contact.id === selectedContact.value.id)
+  if (refreshedContact) {
+    selectedContact.value = refreshedContact
+  } else if (windowWidth.value >= 1024) {
     selectedContact.value = contacts.value[0] ?? {}
     showSelectedContact.value = contacts.value.length > 0
     selectedContactType.value = {}
@@ -285,7 +289,7 @@ function formatActivityDateTime(dateString) {
   yesterday.setDate(now.getDate() - 1)
 
   const rawDateLabel = date.toDateString() === now.toDateString()
-    ? 'Today'
+    ? 'Idag'
     : date.toDateString() === yesterday.toDateString()
       ? 'Igår'
       : date.toLocaleDateString('sv-SE', {
@@ -690,7 +694,7 @@ onBeforeUnmount(() => {
               >
                 <span class="text-doc-type">Fakturor</span>
                 <span class="text-contact-details">
-                  <span>{{ selectedContact?.files_by_type?.billings?.length ?? 0 }}</span> filer · PDF · 21 MB
+                  <span>{{ selectedContact?.files_by_type?.billings?.length ?? 0 }}</span> filer · ZIP · {{ formatFileSize(selectedContact?.zip_sizes_by_type?.billings) }}
                 </span>
               </div>
             </VCard>
@@ -729,7 +733,7 @@ onBeforeUnmount(() => {
               >
                 <span class="text-doc-type">{{ types.invoices }}</span>
                 <span class="text-contact-details">
-                  <span>{{ selectedContact?.files_by_type?.invoices?.length ?? 0 }}</span> filer · PDF
+                  <span>{{ selectedContact?.files_by_type?.invoices?.length ?? 0 }}</span> filer · ZIP · {{ formatFileSize(selectedContact?.zip_sizes_by_type?.invoices) }}
                 </span>
               </div>
             </VCard>
@@ -768,7 +772,7 @@ onBeforeUnmount(() => {
               >
                 <span class="text-doc-type">Avtal</span>
                 <span class="text-contact-details">
-                  <span>{{ selectedContact?.files_by_type?.agreements?.length ?? 0 }}</span> filer · PDF · 21 MB
+                  <span>{{ selectedContact?.files_by_type?.agreements?.length ?? 0 }}</span> filer · ZIP · {{ formatFileSize(selectedContact?.zip_sizes_by_type?.agreements) }}
                 </span>
               </div>
             </VCard>
@@ -807,7 +811,7 @@ onBeforeUnmount(() => {
               >
                 <span class="text-doc-type">E-signering</span>
                 <span class="text-contact-details">
-                  <span>{{ selectedContact?.files_by_type?.documents?.length ?? 0 }}</span> filer · PDF · 21 MB
+                  <span>{{ selectedContact?.files_by_type?.documents?.length ?? 0 }}</span> filer · ZIP · {{ formatFileSize(selectedContact?.zip_sizes_by_type?.documents) }}
                 </span>
               </div>
             </VCard>
@@ -846,7 +850,7 @@ onBeforeUnmount(() => {
               >
                 <span class="text-doc-type">Swish</span>
                 <span class="text-contact-details">
-                  <span>{{ selectedContact?.files_by_type?.payouts?.length ?? 0 }}</span> filer · PNG · 21 MB
+                  <span>{{ selectedContact?.files_by_type?.payouts?.length ?? 0 }}</span> filer · ZIP · {{ formatFileSize(selectedContact?.zip_sizes_by_type?.payouts) }}
                 </span>
               </div>
             </VCard>
@@ -890,8 +894,10 @@ onBeforeUnmount(() => {
 
           <div class="d-flex gap-4">
             <div class="d-flex flex-row align-center font-blauer">
-              <VIcon icon="custom-dokument-ilager" size="24" />
-              <h2 class="ms-2 text-company-title">{{ types[selectedContactType?.type] }}</h2>
+              <VIcon icon="custom-dokument-ilager" size="28" color="#00C2CC"/>
+              <h2 class="ms-2 text-company-title">
+                {{ types[selectedContactType?.type] }}
+              </h2>
               <br />
             </div>
             
@@ -912,10 +918,9 @@ onBeforeUnmount(() => {
           </div>
 
           <VCardText
-            class="d-flex align-center justify-space-between gap-1"
-            :class="$vuetify.display.mdAndDown ? 'py-2 px-0' : 'px-0 py-2'"
+            class="d-flex align-center justify-space-between gap-1 p-0"
           >
-            <span class="text-selected-type-desc">{{ files.length }} filer · PDF</span>
+            <span class="text-selected-type-desc">{{ files.length }} filer · ZIP · {{ formatFileSize(selectedContact?.zip_sizes_by_type?.[selectedContactType.type]) }}</span>
           </VCardText>
 
           <VCardText
@@ -929,17 +934,6 @@ onBeforeUnmount(() => {
 
             <VSpacer :class="windowWidth < 1024 ? 'd-none' : 'd-block'" />
 
-            <!-- <div
-              v-if="!$vuetify.display.mdAndDown"
-              class="d-flex align-center visa-select"
-            >
-              <span class="text-no-wrap pr-4">Visa</span>
-              <VSelect
-                v-model="rowPerPage"
-                class="custom-select-hover"
-                :items="[10, 20, 30, 50]"
-              />
-            </div> -->
           </VCardText>
 
           <VCard 
@@ -964,29 +958,45 @@ onBeforeUnmount(() => {
                     <div class="d-flex flex-row gap-2 align-center my-2 ms-2">
                       <VAvatar
                         size="40"
-                        variant="tonal"
-                        class=""
-                        rounded
+                        variant="flat"
+                        rounded="lg"
+                        color="#F3F6F5"
                       >
-                        <VIcon icon="custom-pdf" size="24" />
+                        <VIcon icon="custom-pdf-2" size="20" color="#2F5148" />
                       </VAvatar>
 
-                      <div class="d-flex flex-column gap-1">
-                          <span class="text-files">{{ file.name }}</span>
+                      <div class="d-flex flex-column gap-1 justify-center">
+                        <span class="text-files">{{ file.name }}</span>
+                        <span class="text-files-date">{{ formatDateSimple(file.date).toLowerCase() }} · {{ formatFileSize(file.size_bytes) }}</span>
                       </div>
                     </div>
 
                   </td>
 
+                  <td class="text-center" style="width: 1%;">
+                    <div
+                      class="status-chip d-inline-flex align-center justify-center gap-1"
+                      :class="`status-chip-${resolveArchivedFileStatus(file).class}`"
+                    >
+                      <VIcon
+                        v-if="resolveArchivedFileStatus(file).icon"
+                        size="16"
+                        :icon="resolveArchivedFileStatus(file).icon"
+                        class="action-icon"
+                      />
+                      {{ resolveArchivedFileStatus(file).name }}
+                    </div>
+                  </td>
+
                   <!-- 👉 Actions -->
-                  <td style="width: auto;">  
-                    <div class="d-flex gap-2 justify-end my-2 me-2">
+                  <td style="width: 1%;">  
+                    <div class="d-flex gap-1 justify-end align-center my-2 me-2">
                       <VBtn 
                         icon variant="text" 
                         class="btn-white"
                         @click="openLink(file)"
                       >
-                        <VIcon icon="custom-eye" size="22" />
+                        <VIcon icon="custom-eye" size="18" />
                       </VBtn>
 
                       <VBtn 
@@ -994,7 +1004,7 @@ onBeforeUnmount(() => {
                         class="btn-white"
                         @click="download(file)"
                       >
-                        <VIcon icon="custom-download-2" size="22" />
+                        <VIcon icon="custom-download-2" size="18" />
                       </VBtn>
                     </div>
                   </td>
@@ -1268,7 +1278,17 @@ onBeforeUnmount(() => {
   .text-files {
     font-weight: 500;
     font-size: 14.5px;
+    line-height: 100%;
+    letter-spacing: 0;
     color: #1C2925;
+  }
+
+  .text-files-date {
+    font-weight: 400;
+    font-size: 12.5px;
+    line-height: 100%;
+    letter-spacing: 0;
+    color: #6B7A75;
   }
 
   body .v-layout .v-application__wrap .v-expansion-panels.expansion-panels .v-expansion-panel {

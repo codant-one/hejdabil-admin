@@ -5,13 +5,14 @@ import { themeConfig } from "@themeConfig";
 import { useBillingsStores } from "@/stores/useBillings";
 import { emailValidator, phoneValidator } from '@/@core/utils/validators'
 import { loadBillingSmsActionPreference } from '@/@core/utils/smsVisibility'
+import { resolveBillingStatus as resolveStatus } from '@/@core/utils/status'
+import { capPdfScale, pdfTextLayerEnabled, usePdfPagination, usePdfSource } from "@/composables/usePdfSource";
 import VuePdfEmbed from "@/plugins/vuePdfEmbed";
 import Toaster from "@/components/common/Toaster.vue";
 import router from "@/router";
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
 import PdfLoadState from "@/components/common/PdfLoadState.vue";
 import PdfPageNav from "@/components/common/PdfPageNav.vue";
-import { capPdfScale, pdfTextLayerEnabled, usePdfPagination, usePdfSource } from "@/composables/usePdfSource";
 import "vue-pdf-embed/dist/styles/textLayer.css";
 
 const billingsStores = useBillingsStores();
@@ -388,17 +389,6 @@ const updateState = async () => {
 
   return true;
 };
-
-const resolveStatus = state_id => {
-  if (state_id === 4)
-    return { class: 'pending' }
-  if (state_id === 7)
-    return { class: 'success' }   
-  if (state_id === 8)
-    return { class: 'error' }
-  if (state_id === 9)
-    return { class: 'error' }
-}
 
 const printInvoice = async () => {
   try {

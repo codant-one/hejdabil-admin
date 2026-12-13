@@ -6,6 +6,7 @@ import { themeConfig } from '@themeConfig'
 import { useCurrenciesStores } from '@/stores/useCurrencies'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
 import { excelParser } from '@/plugins/csv/excelParser'
+import { resolveActiveStatus as resolveStatus } from '@/@core/utils/status'
 import AddNewCurrencyDrawer from './AddNewCurrencyDrawer.vue' 
 import AddNewCurrencyMobile from './AddNewCurrencyMobile.vue' 
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
@@ -146,13 +147,6 @@ const updateStateId = (newStateId) => {
 
 function registerEvents() {
     emitter.on('cleanFilters', fetchData)
-}
-
-const resolveStatus = state_id => {
-  if (state_id === 2)
-    return { class: 'success' }
-  if (state_id === 1)
-    return { class: 'error' }
 }
 
 const showActivateDialog = currencyData => {
