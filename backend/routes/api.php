@@ -220,6 +220,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
         Route::post('/replaceFile/{id}', [SupplierInvoiceController::class, 'replaceFile']);
         Route::get('/data/all', [SupplierInvoiceController::class, 'all']);
         Route::post('/sendBilling/{id}', [SupplierInvoiceController::class, 'sendBilling']);
+        Route::post('/reminder/{id}', [SupplierInvoiceController::class, 'reminder']);
     });
 
     //Suppliers

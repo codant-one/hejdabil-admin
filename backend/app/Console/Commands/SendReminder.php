@@ -4,11 +4,13 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 
 use App\Models\Config;
 use App\Models\Billing;
 use App\Models\Agreement;
 use App\Models\Document;
+use App\Models\SupplierInvoice;
 
 class SendReminder extends Command
 {
@@ -24,7 +26,7 @@ class SendReminder extends Command
      *
      * @var string
      */
-    protected $description = 'Send reminders for overdue billings, agreements and documents';
+    protected $description = 'Send reminders for overdue billings, supplier invoices, agreements and documents';
 
     /**
      * Create a new command instance.
@@ -44,10 +46,43 @@ class SendReminder extends Command
     public function handle()
     {
         self::billings();
+        $supplierReminderResult = $this->supplierBillings();
         self::agreements();
         self::documents();
 
-        return 0;
+        return $supplierReminderResult;
+    }
+
+    private function supplierBillings(): int
+    {
+        $hasErrors = false;
+        $delaySeconds = 0;
+        $billings = SupplierInvoice::where('state_id', 8)
+            ->where('due_date', '<', now())
+            ->whereNull('reminder')
+            ->get();
+
+        foreach ($billings as $billing) {
+            try {
+                $billing->refresh();
+                if ((int) $billing->state_id !== 8 || $billing->reminder !== null) {
+                    continue;
+                }
+
+                SupplierInvoice::createReminder($billing, $delaySeconds);
+                $delaySeconds += 3;
+                $this->info('Supplier invoice: #'.$billing->id.' - Reminder queued.');
+            } catch (\Throwable $exception) {
+                $hasErrors = true;
+                Log::error('Failed to send supplier invoice reminder.', [
+                    'billing_id' => $billing->id,
+                    'exception' => $exception,
+                ]);
+                $this->error('Error creating reminder for supplier invoice '.$billing->id.': '.$exception->getMessage());
+            }
+        }
+
+        return $hasErrors ? self::FAILURE : self::SUCCESS;
     }
 
     private function billings()

@@ -6,9 +6,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 use App\Jobs\SendEmailJob;
 use Carbon\Carbon;
@@ -246,6 +249,82 @@ class SupplierInvoice extends Model
 
         $billing->file = 'pdfs/' . Str::slug($supplier->user->userDetail->company) . '-abonnemang-' . $billing->invoice_id . '.pdf';
         $billing->update();
+
+        return $billing;
+    }
+
+    public static function createReminder(self $billing, int $delaySeconds = 0): self
+    {
+        $billing->loadMissing('supplier.user.userDetail');
+        $recipient = $billing->supplier?->user;
+        if (!$recipient || !filter_var($recipient->email, FILTER_VALIDATE_EMAIL)) {
+            throw ValidationException::withMessages(['reminder' => 'Leverantören saknar en giltig e-postadress.']);
+        }
+
+        $decodeConfig = static function ($config) {
+            $value = $config?->value ?? '{}';
+            $decoded = json_decode($value, false, 512, JSON_THROW_ON_ERROR);
+            return is_string($decoded) ? json_decode($decoded, false, 512, JSON_THROW_ON_ERROR) : $decoded;
+        };
+        $company = $decodeConfig(Config::getByKey('company'));
+        if (!is_object($company) || empty($company->company)) {
+            throw ValidationException::withMessages(['reminder' => 'Företagsuppgifter saknas för påminnelsen.']);
+        }
+        $company->organization_number = $company->organization_number ?? '';
+        $company->email = $company->email ?? '';
+        $logoConfig = $decodeConfig(Config::getByKey('logo'));
+        $company->logo = $logoConfig->logo ?? null;
+        $logo = $company->logo ? asset('storage/'.$company->logo) : null;
+        $name = trim(($recipient->name ?? '').' '.($recipient->last_name ?? ''));
+
+        $colorConfig = $decodeConfig(Config::getByKey('color'));
+        $color = !empty($colorConfig->setting_color_id)
+            ? SettingColor::find($colorConfig->setting_color_id)
+            : null;
+        $company->primary_color = $color->primary ?? $colorConfig->primary_color ?? '#4BBDAA';
+        $company->secondary_color = $color->secondary ?? $colorConfig->secondary_color ?? '#E8F6F4';
+
+        $types = Invoice::all();
+        $invoices = json_decode($billing->detail, true, 512, JSON_THROW_ON_ERROR);
+        $path = 'pdfs/'.Str::slug($billing->supplier->user->userDetail->company)
+            .'-påminnelse-abonnemang-'.$billing->invoice_id.'.pdf';
+        $pdf = PDF::loadView('pdfs.reminders.suppliers', compact('company', 'billing', 'types', 'invoices'));
+        if (!Storage::disk('public')->put($path, $pdf->output())) {
+            throw new \RuntimeException('Failed to save supplier invoice reminder PDF.');
+        }
+
+        $billing->reminder = $path;
+
+        $job = new SendEmailJob(
+            'emails.invoices.reminder',
+            [
+                'company' => $company,
+                'user' => $name !== '' ? $name : $recipient->email,
+                'billing' => $billing,
+                'buttonText' => 'Ladda ner faktura',
+                'pdfFile' => asset('storage/'.$path),
+                'title' => 'Förfallen faktura',
+                'icon' => asset('/images/invoice-failed.png'),
+                'logo' => $logo,
+            ],
+            $recipient->email,
+            'Påminnelse: förfallen faktura från '.$company->company,
+            null,
+            null,
+            [[
+                'path' => Storage::disk('public')->path($path),
+                'as' => basename($path),
+                'mime' => 'application/pdf',
+            ]],
+            true
+        );
+        $job->onQueue('emails');
+        if ($delaySeconds > 0) {
+            $job->delay(now()->addSeconds($delaySeconds));
+        }
+        Bus::dispatch($job);
+
+        $billing->save();
 
         return $billing;
     }

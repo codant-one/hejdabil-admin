@@ -28,7 +28,8 @@ class SendEmailJob implements ShouldQueue
         protected string $subject,
         protected ?string $from = null,
         protected ?string $fromName = null,
-        protected ?array $attachments = null
+        protected ?array $attachments = null,
+        protected bool $requireAttachments = false
     ) {}
 
     /**
@@ -40,6 +41,17 @@ class SendEmailJob implements ShouldQueue
             $from = $this->from ?? env('MAIL_FROM_ADDRESS');
             $fromName = $this->fromName ?? env('MAIL_FROM_NAME');
             $attachments = $this->attachments;
+
+            if ($this->requireAttachments) {
+                if (empty($attachments)) {
+                    throw new \RuntimeException('Required email attachments are missing.');
+                }
+                foreach ($attachments as $attachment) {
+                    if (empty($attachment['path']) || !is_file($attachment['path'])) {
+                        throw new \RuntimeException('Required email attachment is missing.');
+                    }
+                }
+            }
 
             Mail::send(
                 $this->view,

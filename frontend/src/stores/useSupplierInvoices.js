@@ -139,5 +139,8 @@ export const useSupplierInvoicesStores = defineStore('supplierInvoices', {
                 })
          
         },
+        reminder(id) {
+            return SupplierInvoices.reminder(id)
+        },
     }
 })
