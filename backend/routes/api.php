@@ -336,6 +336,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
 
     //Agreement
     Route::group(['prefix' => 'agreements'], function () {
+        Route::post('/{id}/link-payout', [AgreementController::class, 'linkPayout']);
         Route::get('/info/all', [AgreementController::class, 'info']);
         Route::post('/sendMails/{id}', [AgreementController::class, 'sendMails']);
         Route::post('/sendSms/{id}', [AgreementController::class, 'sendSms']);

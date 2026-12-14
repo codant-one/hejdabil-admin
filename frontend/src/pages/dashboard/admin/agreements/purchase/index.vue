@@ -58,6 +58,7 @@ const inteSkapatsDialog = ref(false);
 const showVehicleExistentDialog = ref(false)
 const messageVehicleExistentDialog = ref('')
 const redirectTo = ref(null)
+const existingPurchaseAgreement = ref(null)
 
 const userData = ref(null)
 const role = ref(null)
@@ -1002,11 +1003,41 @@ const handleChange = (val) => {
     }
 }
 
+const showExistingVehicle = error => {
+    existingPurchaseAgreement.value = isFromPayout && payoutPrefill?.payoutId
+        ? error.purchase_agreement ?? null
+        : null
+    messageVehicleExistentDialog.value = error.message
+    redirectTo.value = error.redirect
+    showVehicleExistentDialog.value = true
+}
+
+const linkPayoutToAgreement = async () => {
+    if (isRequestOngoing.value) return
+
+    isRequestOngoing.value = true
+    try {
+        const response = await agreementsStores.linkPayout(existingPurchaseAgreement.value.id, payoutPrefill.payoutId)
+        if (!response.data.success)
+            throw new Error(response.data.message || 'Betalningen kunde inte kopplas till avtalet.')
+
+        showVehicleExistentDialog.value = false
+        allowNavigation.value = true
+        await router.push({ name: 'dashboard-admin-payouts', query: { payout_id: payoutPrefill.payoutId } })
+        emitter.emit('toast', { message: 'Betalningen har kopplats till inköpsavtalet.', error: false })
+    } catch (error) {
+        advisor.value = {
+            type: 'error',
+            message: error?.message || 'Betalningen kunde inte kopplas till avtalet.',
+            show: true,
+        }
+    } finally {
+        isRequestOngoing.value = false
+    }
+}
+
 /**
- * Validates the vehicle against the backend VehicleRequest before moving forward,
- * so the user gets the same response as on the final submit.
- * Returns true only when the flow can continue. It returns false when the vehicle
- * is rejected, or when an existing one was just selected from the list.
+ * Validates the vehicle before moving forward. Existing vehicles stay on this tab.
  */
 const validateVehicle = async () => {
     const payload = {
@@ -1014,6 +1045,9 @@ const validateVehicle = async () => {
         vehicle_id: vehicle_id.value,
         agreement_type_id: 2
     }
+    if (isFromPayout && payoutPrefill?.payoutId)
+        payload.payout_id = payoutPrefill.payoutId
+
     const key = getValidationKey(payload.reg_num, payload.vehicle_id)
 
     // Already validated, no new request until the plate or the vehicle changes
@@ -1059,9 +1093,7 @@ const validateVehicle = async () => {
         return false
     } catch (error) {
         if (error?.feedback === 'vehicle_already_exists') {
-            messageVehicleExistentDialog.value = error.message
-            redirectTo.value = error.redirect
-            showVehicleExistentDialog.value = true
+            showExistingVehicle(error)
         } else {
             advisor.value = {
                 type: 'error',
@@ -1597,10 +1629,9 @@ const onSubmit = async () => {
                     .catch((error) => {
                         err.value = error;
                         initialData.value = JSON.parse(JSON.stringify(currentData.value));
-                        messageVehicleExistentDialog.value = error.message
-                        redirectTo.value = error.redirect
                         inteSkapatsDialog.value = error.feedback === "vehicle_already_exists" ? false : true
-                        showVehicleExistentDialog.value = error.feedback === "vehicle_already_exists" ? true : false
+                        if (error.feedback === 'vehicle_already_exists')
+                            showExistingVehicle(error)
                         isRequestOngoing.value = false
                     })
             }
@@ -2707,6 +2738,7 @@ onBeforeRouteLeave((to, from, next) => {
             <VBtn
                 icon
                 class="btn-white close-btn"
+                :disabled="isRequestOngoing"
                 @click="showVehicleExistentDialog = !showVehicleExistentDialog"
             >
                 <VIcon size="16" icon="custom-close" />
@@ -2716,17 +2748,39 @@ onBeforeRouteLeave((to, from, next) => {
                     <VIcon size="90" icon="custom-vehicle-exist" />
                 </VCardText>
                 <VCardText class="dialog-title-box justify-center">
-                    <div class="dialog-title">Kunde inte skapa avtalet</div>
+                    <div class="dialog-title">
+                        {{ existingPurchaseAgreement ? 'Koppla betalningen till befintligt avtal' : 'Kunde inte skapa avtalet' }}
+                    </div>
                 </VCardText>
                 <VCardText class="dialog-text text-center">
-                    {{ messageVehicleExistentDialog }}
+                    <template v-if="existingPurchaseAgreement">
+                        Fordonet finns redan i lager och inköpsavtal
+                        <strong>#{{ existingPurchaseAgreement.agreement_id }}</strong> finns redan.
+                        Vill du koppla Swish-betalningen till det befintliga avtalet?
+                    </template>
+                    <template v-else>
+                        {{ messageVehicleExistentDialog }}
+                    </template>
                 </VCardText>
 
                 <VCardText class="d-flex justify-center gap-3 flex-wrap dialog-actions">
-                    <VBtn class="btn-light" @click="showVehicleExistentDialog = false">
+                    <VBtn
+                        class="btn-light"
+                        :disabled="isRequestOngoing"
+                        @click="showVehicleExistentDialog = false"
+                    >
                         Stäng
                     </VBtn>
-                    <VBtn v-if="redirectTo" class="btn-gradient" :to="{ name: redirectTo }" >
+                    <VBtn
+                        v-if="existingPurchaseAgreement"
+                        class="btn-gradient"
+                        :loading="isRequestOngoing"
+                        :disabled="isRequestOngoing"
+                        @click="linkPayoutToAgreement"
+                    >
+                        Koppla betalningen
+                    </VBtn>
+                    <VBtn v-else-if="redirectTo" class="btn-gradient" :to="{ name: redirectTo }" >
                         Gå till fordonet
                     </VBtn>
                 </VCardText>
