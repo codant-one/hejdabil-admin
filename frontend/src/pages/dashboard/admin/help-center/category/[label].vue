@@ -21,6 +21,57 @@ const isRequestOngoing = ref(false)
 const hasLoaded = ref(false)
 const advisor = ref({ show: false, type: '', message: '' })
 const snackbarLocation = computed(() => mdAndDown.value ? '' : 'top end')
+const isDraggingCategories = ref(false)
+
+let categoryDrag = null
+let categoryDragMoved = false
+
+const endCategoryDrag = () => {
+  categoryDrag = null
+  isDraggingCategories.value = false
+  window.removeEventListener('pointermove', moveCategoryDrag)
+  window.removeEventListener('pointerup', endCategoryDrag)
+  window.removeEventListener('pointercancel', endCategoryDrag)
+  window.removeEventListener('blur', endCategoryDrag)
+}
+
+const moveCategoryDrag = event => {
+  if (!categoryDrag || event.pointerId !== categoryDrag.pointerId) return
+
+  const deltaX = event.clientX - categoryDrag.startX
+  if (!categoryDragMoved && Math.abs(deltaX) < 5) return
+
+  categoryDragMoved = true
+  isDraggingCategories.value = true
+  categoryDrag.element.scrollLeft = categoryDrag.scrollLeft - deltaX
+}
+
+const startCategoryDrag = event => {
+  categoryDragMoved = false
+  if (event.pointerType !== 'mouse' || event.button !== 0) return
+
+  const element = event.currentTarget
+  if (element.scrollWidth <= element.clientWidth) return
+
+  categoryDrag = {
+    element,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    scrollLeft: element.scrollLeft,
+  }
+  window.addEventListener('pointermove', moveCategoryDrag)
+  window.addEventListener('pointerup', endCategoryDrag)
+  window.addEventListener('pointercancel', endCategoryDrag)
+  window.addEventListener('blur', endCategoryDrag)
+}
+
+const onCategoryClick = event => {
+  if (categoryDragMoved && event.detail !== 0) {
+    event.preventDefault()
+    event.stopPropagation()
+    categoryDragMoved = false
+  }
+}
 
 const sortOptions = [
   { title: 'Utvalda', value: 'featured' },
@@ -95,6 +146,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   requestId++
+  endCategoryDrag()
   window.removeEventListener('resize', resizeSectionToRemainingViewport)
   emitter?.off('cleanFilters', cleanFilters)
 })
@@ -171,7 +223,11 @@ onBeforeUnmount(() => {
       <VCardText :class="mdAndDown ? 'pa-6' : 'pa-4'">
         <nav
           class="help-category-links"
+          :class="{ 'help-category-links-dragging': isDraggingCategories }"
           aria-label="Hjälpkategorier"
+          @pointerdown="startCategoryDrag"
+          @click.capture="onCategoryClick"
+          @dragstart.prevent
         >
           <RouterLink
             :to="{ name: 'dashboard-admin-help-center' }"
@@ -300,6 +356,18 @@ onBeforeUnmount(() => {
   gap: 8px;
   padding-bottom: 8px;
   margin-bottom: 16px;
+  scrollbar-width: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.help-category-links::-webkit-scrollbar {
+  display: none;
+}
+
+.help-category-links-dragging,
+.help-category-links-dragging .help-category-link {
+  cursor: grabbing;
 }
 
 .help-category-link {
@@ -409,16 +477,6 @@ onBeforeUnmount(() => {
   line-height: 19.6px;
   letter-spacing: 0%;
   overflow-wrap: anywhere;
-}
-
-@media (max-width: 1023px) {
-  .help-category-links {
-    scrollbar-width: none;
-  }
-
-  .help-category-links::-webkit-scrollbar {
-    display: none;
-  }
 }
 
 @media (max-width: 1023px) {
