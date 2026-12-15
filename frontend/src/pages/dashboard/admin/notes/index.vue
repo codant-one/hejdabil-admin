@@ -1326,6 +1326,7 @@ onBeforeUnmount(() => {
     <!-- 👉 Confirm Delete -->
     <VDialog
       v-model="isConfirmDeleteDialogVisible"
+      :width="windowWidth < 1024 ? '' : 550"
       persistent
       class="action-dialog" >
 
@@ -1343,11 +1344,11 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Radera värdering?
+            Flytta värdering till papperskorgen?
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att flytta denna värdering till papperskorgen. 
+          Du är på väg att flytta denna värdering <strong>{{ selectedNote.reg_num }}</strong> till papperskorgen. 
           Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
@@ -1358,7 +1359,7 @@ onBeforeUnmount(() => {
               Avbryt
           </VBtn>
           <VBtn class="btn-gradient" @click="removeNote">
-              Ja, radera
+            Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>

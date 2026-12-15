@@ -465,6 +465,55 @@ class SupplierInvoiceController extends Controller
         }
     }
 
+    public function reminder($id): JsonResponse
+    {
+        $user = Auth::user();
+        if (!$user || !$user->hasAnyRole(['SuperAdmin', 'Administrator']) || !$user->can('edit suppliers')) {
+            return response()->json([
+                'success' => false, 
+                'message' => 'Du har inte behörighet att skicka påminnelser.'
+            ], 403);
+        }
+
+        $billing = SupplierInvoice::with('supplier.user')->find($id);
+        if (!$billing) {
+            return response()->json([
+                'success' => false, 
+                'message' => 'Fakturan hittades inte.'
+            ], 404);
+        }
+        if ((int) $billing->state_id !== 8) {
+            return response()->json([
+                'success' => false, 
+                'message' => 'Påminnelser kan endast skickas för förfallna fakturor.'
+            ], 422);
+        }
+
+        try {
+            $billing = SupplierInvoice::createReminder($billing);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            return response()->json([
+                'success' => false, 
+                'message' => $exception->getMessage()
+            ], 422);
+        }
+
+        SupplierActivity::createActivity([
+            'entity_id' => $billing->id,
+            'entity_type' => 'suppliers_invoices',
+            'action_type' => 'create_reminder',
+            'title' => 'Påminnelse #'.$billing->invoice_id.' - skickad',
+            'description' => 'En påminnelse har skickats till leverantören.',
+            'icon' => 'custom-facture',
+            'route' => '/dashboard/admin/suppliers/billings/'.$billing->id,
+            'metadata' => json_encode(['billing_id' => $billing->id, 'new_values' => ['email' => $billing->supplier->user->email]]),
+        ]);
+
+        return response()->json([
+            'success' => true
+        ]);
+    }
+
     public function sendBilling(Request $request, $id)
     {
         try {

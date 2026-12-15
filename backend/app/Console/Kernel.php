@@ -17,10 +17,6 @@ class Kernel extends ConsoleKernel
                  ->daily()
                  ->at('00:00');
 
-        $schedule->command('reminders:send')
-                 ->daily()
-                 ->at('00:00');
-
         $schedule->command('notifications:send')
                  ->everyMinute()
                  ->withoutOverlapping();
@@ -56,7 +52,22 @@ class Kernel extends ConsoleKernel
                  ->daily()
                  ->at('00:00');
                  
+        $schedule->command('reminders:send')
+                 ->daily()
+                 ->at('00:00')
+                 ->withoutOverlapping();
+
         $schedule->command('trash:purge-expired --days=30')
+                 ->daily()
+                 ->at('00:00')
+                 ->withoutOverlapping();
+
+        $schedule->command('suppliers:delete-account')
+                 ->daily()
+                 ->at('00:00')
+                 ->withoutOverlapping();
+
+        $schedule->command('archived-contacts:purge-expired')
                  ->daily()
                  ->at('00:00')
                  ->withoutOverlapping();

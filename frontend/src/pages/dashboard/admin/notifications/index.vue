@@ -1,8 +1,10 @@
 <script setup>
+
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useDisplay } from "vuetify";
 import { useNotificationsBroadcastStores } from '@/stores/useNotificationsBroadcast'
 import { useAppAbility } from '@/plugins/casl/useAppAbility'
+import { resolveNotificationStatus as resolveStatus } from '@/@core/utils/status'
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
 
 const TITLE_MAX = 65
@@ -27,14 +29,6 @@ const COMMON_ROUTES = [
   { title: 'Profil', value: '/dashboard/profile' },
   { title: 'Inställningar', value: '/dashboard/settings' },
 ]
-
-// Chip color by states.label; the text comes from states.name (StateSeeder)
-const STATE_CHIP_CLASS = {
-  queued: 'pending',
-  sending: 'info',
-  sent: 'success',
-  failed: 'error',
-}
 
 const { width: windowWidth } = useWindowSize();
 const { mdAndDown } = useDisplay();
@@ -482,11 +476,6 @@ const formatDate = value => {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
   })
 }
-
-const resolveStatus = state => ({
-  label: state?.name ?? '-',
-  class: STATE_CHIP_CLASS[state?.label] ?? 'disabled',
-})
 
 const resolveAudience = broadcast => {
   if (broadcast.audience === 'roles')
@@ -1016,12 +1005,12 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Ta bort notis
+            Flytta notis till papperskorgen?
           </div>
         </VCardText>
 
         <VCardText class="dialog-text">
-          Är du säker att du vill ta bort notisen <strong>{{ selectedBroadcast.title }}</strong>?
+          Du är på väg att flytta notisen <strong>{{ selectedBroadcast.title }}</strong> till papperskorgen.
           Den tas också bort från alla {{ selectedBroadcast.recipients_count }} mottagares notiser.
         </VCardText>
 
@@ -1030,7 +1019,7 @@ onBeforeUnmount(() => {
             Avbryt
           </VBtn>
           <VBtn class="btn-gradient" :loading="isDeleting" @click="removeBroadcast">
-            Acceptera
+            Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>

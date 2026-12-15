@@ -12,6 +12,7 @@ import { excelParser } from "@/plugins/csv/excelParser";
 import { themeConfig } from "@themeConfig";
 import { formatDateYMD, formatNumber } from "@/@core/utils/formatters";
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate';
+import { resolveSignatureStatus as resolveStatus } from '@/@core/utils/status'
 import html2pdf from 'html2pdf.js';
 import AddNewClientDrawer from "./AddNewClientDrawer.vue";
 import modalWarningIcon from "@/assets/images/icons/alerts/modal-warning-icon.svg";
@@ -422,63 +423,6 @@ const seeBilling = (invoice) => {
     params: { id: invoice.id },
   });
 };
-
-const resolveStatus = state => {
-  if (state === 'created')
-    return { 
-      name: 'Skapad',
-      class: 'info',
-      icon: 'custom-star'
-    }
-  if (state === 'sent')
-    return { 
-      name: 'Skickad',
-      class: 'success',
-      icon: 'custom-forward'
-    }
-  if (state === 'signed')
-    return { 
-      name: 'Signerad',
-      class: 'success',
-      icon: 'custom-signature'
-    }
-  if (state === 'pending')
-    return { 
-      name: 'Skapad',
-      class: 'info',
-      icon: 'custom-star'
-    }
-  if (state === 'delivered')
-    return { 
-      name: 'Levererad',
-      class: 'success',
-      icon: 'custom-check-mark-2'
-    }
-  if (state === 'reviewed')
-    return { 
-      name: 'Granskad',
-      class: 'info',
-      icon: 'custom-eye'
-    }
-  if (state === 'delivery_issues')
-    return { 
-      name: 'Leveransproblem',
-      class: 'pending',
-      icon: 'custom-risk'
-    }
-  if (state === 'failed')
-    return { 
-      name: 'Misslyckades',
-      class: 'error',
-      icon: 'custom-close'
-    }
-  if (state === 'cancelled')
-    return {
-      name: 'Annullerad',
-      class: 'error',
-      icon: 'custom-signature-off'
-    }
-}
 
 const normalizeFormDataValue = (key, value) => {
   if (value === 'null' || value === 'undefined') return null
@@ -1422,19 +1366,19 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Är du säker på att du vill radera kunden?
+            Vill du flytta kunden till papperskorgen?
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att radera "{{ selectedClient.fullname }}". All
-          associerad data kommer att försvinna och åtgärden kan inte ångras.
+          Du är på väg att flytta <strong>{{ selectedClient.fullname }}</strong> till papperskorgen. 
+          Du kan återställa kunden inom 30 dagar. Därefter raderas kunden permanent och åtgärden kan inte ångras.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
           <VBtn class="btn-light" @click="isConfirmDeleteDialogVisible = false">
             Avbryt
           </VBtn>
-          <VBtn class="btn-gradient" @click="removeClient"> Ja, radera </VBtn>
+          <VBtn class="btn-gradient" @click="removeClient"> Flytta till papperskorgen </VBtn>
         </VCardText>
       </VCard>
     </VDialog>

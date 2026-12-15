@@ -9,6 +9,7 @@ import { useConfigsStores } from '@/stores/useConfigs'
 import { excelParser } from "@/plugins/csv/excelParser";
 import { themeConfig } from '@themeConfig'
 import { formatDate, formatDateTime, formatDateYMD } from '@/@core/utils/formatters'
+import { resolvePayoutStatus as resolveStatus } from '@/@core/utils/status'
 import { useAuthStores } from '@/stores/useAuth'
 import { useAppAbility } from '@/plugins/casl/useAppAbility'
 import { formatNumber } from '@/@core/utils/formatters'
@@ -787,21 +788,6 @@ const updateStateId = (newStateId) => {
   state_id.value = newStateId;
   filtreraMobile.value = false;
 };
-
-const resolveStatus = state_id => {
-  if (state_id === 1)
-    return { class: 'pending' }
-  if (state_id === 2)
-    return { class: 'info' }   
-  if (state_id === 3)
-    return { class: 'error' }
-  if (state_id === 4)
-    return { class: 'success' }
-  if (state_id === 5)
-    return { class: 'error' }
-  if (state_id === 6)
-    return { class: 'error' }   
-}
 
 const goToPayouts = () => {
 

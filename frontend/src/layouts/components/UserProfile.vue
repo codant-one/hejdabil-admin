@@ -68,7 +68,7 @@ const userData = field =>{
   return null;
 };
 
-const truncateText = (text, length = 28) => {
+const truncateText = (text, length = 25) => {
   if (text && text.length > length) {
     return text.substring(0, length) + '...';
   }

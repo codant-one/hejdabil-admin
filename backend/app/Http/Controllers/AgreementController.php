@@ -55,7 +55,7 @@ class AgreementController extends Controller
     public function __construct()
     {
         $this->middleware(PermissionMiddleware::class . ':view agreements|administrator')->only(['index']);
-        $this->middleware(PermissionMiddleware::class . ':create agreements|administrator')->only(['store']);
+        $this->middleware(PermissionMiddleware::class . ':create agreements|administrator')->only(['store', 'linkPayout']);
         $this->middleware(PermissionMiddleware::class . ':edit agreements|administrator')->only(['update']);
         $this->middleware(PermissionMiddleware::class . ':delete agreements|administrator')->only(['destroy']);
     }
@@ -104,6 +104,7 @@ class AgreementController extends Controller
                             'orderByField',
                             'orderBy',
                             'supplier_id',
+                            'client_id',
                             'status',
                             'agreement_type_id',
                             'date_from',
@@ -250,6 +251,73 @@ class AgreementController extends Controller
                 'exception' => $ex->getMessage()
             ], 500);
         }
+    }
+
+    public function linkPayout(Request $request, $id): JsonResponse
+    {
+        $validated = $request->validate(['payout_id' => ['required', 'integer', 'min:1']]);
+        $user = $request->user();
+        $supplierId = match ($user->getRoleNames()->first()) {
+            'Supplier' => $user->supplier->id,
+            'User' => $user->supplier->boss_id,
+            default => null,
+        };
+
+        return DB::transaction(function () use ($validated, $supplierId, $id) {
+            $payout = Payout::where('supplier_id', $supplierId)
+                ->where('payout_state_id', 4)
+                ->lockForUpdate()
+                ->find($validated['payout_id']);
+            if (!$payout) {
+                return response()->json(['success' => false, 'message' => 'Endast en slutförd Swish-betalning kan kopplas till ett inköpsavtal.'], 422);
+            }
+            if ($payout->purchaseAgreement()->withTrashed()->exists()) {
+                return response()->json(['success' => false, 'message' => 'Swish-betalningen har redan ett inköpsavtal.'], 409);
+            }
+
+            $agreement = Agreement::where('supplier_id', $supplierId)
+                ->where('agreement_type_id', 2)
+                ->lockForUpdate()
+                ->find($id);
+            if (!$agreement) {
+                return response()->json(['success' => false, 'message' => 'Inköpsavtalet hittades inte.'], 404);
+            }
+
+            $vehicle = Vehicle::where('supplier_id', $supplierId)
+                ->where('state_id', 10)
+                ->where('agreement_purchase_id', $agreement->id)
+                ->whereKey($agreement->vehicle_client?->vehicle_id)
+                ->lockForUpdate()
+                ->first();
+            if (!$vehicle || strtoupper(trim($vehicle->reg_num)) !== strtoupper(trim((string) $payout->message))) {
+                return response()->json(['success' => false, 'message' => 'Betalningen måste avse fordonet i lager som hör till inköpsavtalet.'], 422);
+            }
+            if ($agreement->payout_id !== null || $vehicle->payout_id !== null) {
+                return response()->json(['success' => false, 'message' => 'Avtalet eller fordonet är redan kopplat till en betalning.'], 409);
+            }
+
+            $agreement->payout()->associate($payout);
+            $agreement->save();
+            $vehicle->payout()->associate($payout);
+            $vehicle->save();
+
+            SupplierActivity::createActivity([
+                'entity_id' => $agreement->id,
+                'entity_type' => 'agreements',
+                'action_type' => 'update_agreement',
+                'title' => 'Inköpsavtal #'.$agreement->agreement_id.' - betalning kopplad',
+                'description' => 'En Swish-betalning kopplades till det befintliga inköpsavtalet.',
+                'icon' => 'custom-contract',
+                'route' => $this->agreementActivityRoute($agreement->id),
+                'metadata' => json_encode([
+                    'agreement_id' => $agreement->id,
+                    'old_values' => ['payout_id' => null],
+                    'new_values' => ['payout_id' => $payout->id],
+                ]),
+            ]);
+
+            return response()->json(['success' => true, 'data' => ['agreement' => $agreement]]);
+        });
     }
 
     /**

@@ -86,6 +86,9 @@ export const useAgreementsStores = defineStore('agreements', {
                 })
             
         },
+        linkPayout(id, payoutId) {
+            return Agreements.linkPayout(id, payoutId)
+        },
         showAgreement(id) {
             this.setLoading(true)
 

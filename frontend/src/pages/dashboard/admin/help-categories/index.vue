@@ -6,6 +6,7 @@ import { themeConfig } from '@themeConfig'
 import { useHelpCategoriesStores } from '@/stores/useHelpCategories'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
 import { excelParser } from '@/plugins/csv/excelParser'
+import { resolveActiveStatus as resolveStatus } from '@/@core/utils/status'
 import AddNewHelpCategoryDrawer from './AddNewHelpCategoryDrawer.vue' 
 import AddNewHelpCategoryMobile from './AddNewHelpCategoryMobile.vue' 
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
@@ -159,13 +160,6 @@ function registerEvents() {
 const updateStateId = newStateId => {
   state_id.value = state_id.value === newStateId ? null : newStateId
   filtreraMobile.value = false
-}
-
-const resolveStatus = stateId => {
-  if (stateId === 2)
-    return { class: 'success' }
-  if (stateId === 1)
-    return { class: 'error' }
 }
 
 const showActivateDialog = helpCategoryData => {
@@ -965,13 +959,14 @@ onBeforeUnmount(() => {
     <!-- 👉 Confirm Delete -->
     <VDialog
       v-model="isConfirmDeleteDialogVisible"
+      :width="windowWidth < 1024 ? '' : 520"
       persistent
       class="action-dialog" >
       <!-- Dialog close btn -->
         
       <VBtn
         icon
-        class="btn-white close-btn"
+        class="btn-transparent close-btn"
         @click="isConfirmDeleteDialogVisible = !isConfirmDeleteDialogVisible"
       >
         <VIcon size="16" icon="custom-close" />
@@ -982,7 +977,8 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Radera kategori?
+            Flytta kategori till papperskorgen?
+            
           </div>
         </VCardText>
         <VCardText class="dialog-text">
@@ -997,7 +993,7 @@ onBeforeUnmount(() => {
               Avbryt
           </VBtn>
           <VBtn class="btn-gradient" @click="removeHelpCategory">
-              Ja, radera kategori
+              Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>

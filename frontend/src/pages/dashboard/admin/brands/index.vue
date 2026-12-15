@@ -872,7 +872,7 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Radera märke?
+            Flytta märke till papperskorgen?
           </div>
         </VCardText>
         <VCardText class="dialog-text">
@@ -887,7 +887,7 @@ onBeforeUnmount(() => {
               Avbryt
           </VBtn>
           <VBtn class="btn-gradient" @click="removeBrand">
-              Ja, radera märke
+              Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>

@@ -808,7 +808,9 @@ onBeforeUnmount(() => {
             icon="custom-filled-waste"
             class="action-icon"
           />
-          <div class="dialog-title">Radera video?</div>
+          <div class="dialog-title">
+            Flytta video till papperskorgen?
+          </div>
         </VCardText>
         <VCardText class="dialog-text">
           Du är på väg att flytta <strong>{{ confirmation.title }}</strong> till papperskorgen. 
@@ -827,7 +829,7 @@ onBeforeUnmount(() => {
             :loading="saving"
             @click="confirmAction"
           >
-            Ja, radera video
+            Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>

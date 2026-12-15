@@ -70,7 +70,8 @@ const modules = [
   { name: 'Hjälpkategorier', id: 'help_categories' },
   { name: 'Hjälpvideor', id: 'help_videos' },
   { name: 'Notifikationer', id: 'notifications' },
-  { name: 'Papperskorg', id: 'trash' }
+  { name: 'Papperskorg', id: 'trash' },
+  { name: 'Kontoarkiv', id: 'contacts' }
 ]
 
 const MODULE_PERMISSION_SUBJECTS = {
@@ -93,7 +94,8 @@ const MODULE_PERMISSION_SUBJECTS = {
   help_categories: ['help-categories'],
   help_videos: ['help-videos'],
   notifications: ['notifications'],
-  trash: ['trash']
+  trash: ['trash'],
+  contacts: ['contacts']
 }
 
 const hasModuleAccess = moduleId => {
@@ -161,7 +163,8 @@ const activityModuleLabels = {
   help_categories: 'Hjälpkategorier',
   help_videos: 'Hjälpvideor',
   notifications: 'Notifikationer',
-  trash: 'Papperskorg'
+  trash: 'Papperskorg',
+  contacts: 'Kontoarkiv'
 }
 
 const activityModuleSingularLabels = {
@@ -187,7 +190,8 @@ const activityModuleSingularLabels = {
   plans: 'Planer',
   help_categories: 'Hjälpkategorier',
   help_videos: 'Hjälpvideor',
-  trash: 'Papperskorg'
+  trash: 'Papperskorg',
+  contacts: 'Kontoarkiv'
 }
 
 const activityActionLabels = {
@@ -211,6 +215,7 @@ const activityActionLabels = {
   deactivate: 'inaktiverad',
   swish: 'Swish',
   password: 'Lösenord',
+  download: 'nedladdad',
 }
 
 const activityDetailTitles = {
@@ -971,7 +976,11 @@ function getActivityModuleSingularLabel(entityType) {
 
 function resolveActivityActionKey(actionType) {
   const normalizedAction = String(actionType ?? '').toLowerCase()
-  const orderedKeys = ['credit', 'reminder', 'resend', 'cancelled', 'unpaid', 'paid', 'delete', 'update', 'create', 'signed', 'delivered', 'reviewed', 'send', 'sell', 'cancel', 'revoke', 'activate', 'deactivate', 'password', 'swish']
+  const orderedKeys = [
+    'credit', 'reminder', 'resend', 'cancelled', 'unpaid', 'paid', 'delete', 'update', 'create', 'signed', 
+    'delivered', 'reviewed', 'send', 'sell', 'cancel', 'revoke', 'activate', 'deactivate', 'password', 
+    'swish', 'download'
+  ]
 
   return normalizedAction != '' ? (orderedKeys.find(key => key.includes(normalizedAction?.split('_')[0])) ?? null) : null
 }
@@ -1054,7 +1063,7 @@ function formatActivityDateTime(dateString) {
   yesterday.setDate(now.getDate() - 1)
 
   const rawDateLabel = date.toDateString() === now.toDateString()
-    ? 'Today'
+    ? 'Idag'
     : date.toDateString() === yesterday.toDateString()
       ? 'Igår'
       : date.toLocaleDateString('sv-SE', {

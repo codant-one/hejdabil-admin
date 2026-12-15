@@ -18,11 +18,17 @@ const getHelpVideoThumbnailUrl = vm.runInNewContext(
 
 function createHarness(fetchCategory) {
   const route = Vue.reactive({ params: { label: 'summary' } })
+  const listeners = new Map()
+  const window = {
+    addEventListener: (type, listener) => listeners.set(type, listener),
+    removeEventListener: type => listeners.delete(type),
+  }
   const state = vm.runInNewContext(`${script}
     ;({ route, helpCategory, helpCategories, helpVideos, searchQuery,
         isRequestOngoing, hasLoaded,
         advisor, snackbarLocation, mdAndDown, sectionEl, sortOptions,
-        fetchData, getHelpVideoThumbnailUrl, getHelpCategoryIconUrl, failedIconUrls, onHelpCategoryIconError })`, {
+        fetchData, getHelpVideoThumbnailUrl, getHelpCategoryIconUrl, failedIconUrls, onHelpCategoryIconError,
+        startCategoryDrag, onCategoryClick, isDraggingCategories })`, {
     ref: Vue.ref,
     computed: Vue.computed,
     watch: Vue.watch,
@@ -35,9 +41,10 @@ function createHarness(fetchCategory) {
     getHelpVideoThumbnailUrl,
     onMounted: () => {},
     onBeforeUnmount: () => {},
+    window,
   })
 
-  return state
+  return { ...state, listeners }
 }
 
 function payload() {
@@ -91,6 +98,40 @@ test('category view compiles and never embeds a video player', () => {
   assert.doesNotMatch(descriptor.template.content, /<(?:video|iframe|HelpVideoPreview)\b/i)
   assert.doesNotMatch(descriptor.template.content, /<VPagination\b/)
   assert.match(descriptor.customBlocks.find(block => block.type === 'route').content, /subject: help-center/)
+})
+
+test('mouse dragging scrolls categories without navigating, while clicks and touch remain usable', () => {
+  const state = createHarness(async () => payload())
+  const element = { scrollWidth: 500, clientWidth: 200, scrollLeft: 100 }
+  const pointer = { pointerType: 'mouse', button: 0, pointerId: 1, clientX: 100, currentTarget: element }
+  const click = () => {
+    const result = { prevented: false, stopped: false, detail: 1 }
+    result.preventDefault = () => { result.prevented = true }
+    result.stopPropagation = () => { result.stopped = true }
+    state.onCategoryClick(result)
+    return result
+  }
+
+  state.startCategoryDrag(pointer)
+  state.listeners.get('pointermove')({ pointerId: 1, clientX: 97 })
+  state.listeners.get('pointerup')()
+  assert.equal(element.scrollLeft, 100)
+  assert.equal(click().prevented, false)
+
+  state.startCategoryDrag(pointer)
+  state.listeners.get('pointermove')({ pointerId: 1, clientX: 60 })
+  assert.equal(element.scrollLeft, 140)
+  assert.equal(state.isDraggingCategories.value, true)
+  state.listeners.get('pointerup')()
+  assert.equal(state.isDraggingCategories.value, false)
+  assert.equal(state.listeners.size, 0)
+  const draggedClick = click()
+  assert.equal(draggedClick.prevented, true)
+  assert.equal(draggedClick.stopped, true)
+
+  state.startCategoryDrag({ ...pointer, pointerType: 'touch' })
+  assert.equal(state.listeners.size, 0)
+  assert.equal(click().prevented, false)
 })
 
 test('category view requests its label and renders only image previews', async () => {

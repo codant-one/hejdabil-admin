@@ -243,6 +243,22 @@ export default defineComponent({
     margin: 0 26px !important;
   }
 
+  &.layout-vertical-nav-collapsed .layout-vertical-nav:not(.hovered) {
+    .nav-group-children {
+      padding-inline-start: 0;
+    }
+
+    .nav-link > :first-child,
+    .nav-group > .nav-group-label {
+      margin: 0 26px !important;
+      padding-inline: 10px;
+    }
+
+    .nav-item-icon {
+      margin-inline: 0 !important;
+    }
+  }
+
   // 👉 Content height fixed
   &.layout-content-height-fixed {
     .layout-content-wrapper {

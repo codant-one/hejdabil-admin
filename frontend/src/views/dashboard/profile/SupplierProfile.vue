@@ -5,6 +5,7 @@ import { formatDateSimple } from '@/@core/utils/formatters'
 import { emailValidator, requiredValidator, phoneValidator } from '@/@core/utils/validators'
 import { useProfileStores } from '@/stores/useProfile'
 import { useSuppliersStores } from '@/stores/useSuppliers'
+import { resolveActiveStatus as resolveStatus } from '@/@core/utils/status'
 import avatar1 from '@/assets/images/avatars/1.svg'
 import avatar2 from '@/assets/images/avatars/2.svg'
 import avatar3 from '@/assets/images/avatars/3.svg'
@@ -363,13 +364,6 @@ const closeUserEditDialog = ()=>{
   avatarPreview.value = avatarCommitted.value
   avatarOld.value = props.avatarOld
   selectedDialogAvatar.value = normalizedAvatarId.value
-}
-
-const resolveStatus = state_id => {
-  if (state_id === 2)
-    return { class: 'success' }
-  if (state_id === 1)
-    return { class: 'error' }
 }
 
 const showActivateDialog = supplierData => {

@@ -6,6 +6,7 @@ import { themeConfig } from '@themeConfig'
 import { useCurrenciesStores } from '@/stores/useCurrencies'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
 import { excelParser } from '@/plugins/csv/excelParser'
+import { resolveActiveStatus as resolveStatus } from '@/@core/utils/status'
 import AddNewCurrencyDrawer from './AddNewCurrencyDrawer.vue' 
 import AddNewCurrencyMobile from './AddNewCurrencyMobile.vue' 
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
@@ -146,13 +147,6 @@ const updateStateId = (newStateId) => {
 
 function registerEvents() {
     emitter.on('cleanFilters', fetchData)
-}
-
-const resolveStatus = state_id => {
-  if (state_id === 2)
-    return { class: 'success' }
-  if (state_id === 1)
-    return { class: 'error' }
 }
 
 const showActivateDialog = currencyData => {
@@ -968,12 +962,12 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Ta bort valuta
+            Flytta valuta till papperskorgen?
           </div>
         </VCardText>
 
         <VCardText class="dialog-text">
-          Är du säker att du vill ta bort valuta <strong>{{ selectedCurrency.name }}</strong>?
+          Du är på väg att flytta valuta <strong>{{ selectedCurrency.name }}</strong> till papperskorgen.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
@@ -983,7 +977,7 @@ onBeforeUnmount(() => {
               Avbryt
           </VBtn>
           <VBtn class="btn-gradient" @click="removeCurrency">
-              Acceptera
+              Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>

@@ -41,6 +41,10 @@ class SupplierInvoices {
     sendBilling(data) {
         return axios.post(`/supplier-invoices/sendBilling/${data.id}`, data)
     }
+
+    reminder(id) {
+        return axios.post(`/supplier-invoices/reminder/${id}`)
+    }
 }
 
 const supplierInvoices = new SupplierInvoices();

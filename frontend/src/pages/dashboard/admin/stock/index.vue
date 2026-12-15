@@ -13,6 +13,7 @@ import { formatNumber, formatNumberInteger } from '@/@core/utils/formatters'
 import { yearValidator, requiredValidator } from '@/@core/utils/validators'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
 import { openOrDownloadFile } from '@/composables/useFileDownload'
+import { resolveStockStatus as resolveStatus } from '@/@core/utils/status'
 import html2pdf from 'html2pdf.js'
 import show from "@/components/vehicles/show.vue";
 import showMobile from "@/components/vehicles/showMobile.vue";
@@ -914,15 +915,6 @@ const isStockSupplierDeleted = vehicle => {
   return !!vehicle?.supplier?.deleted_at || !!vehicle?.supplier?.user?.deleted_at;
 };
 
-const resolveStatus = state_id => {
-  if (state_id === 10)
-    return { class: 'pending' }
-  if (state_id === 11)
-    return { class: 'info' }   
-  if (state_id === 13)
-    return { class: 'success' }
-}
-
 function resizeSectionToRemainingViewport() {
   const el = sectionEl.value;
   if (!el) return;
@@ -1236,7 +1228,7 @@ onBeforeUnmount(() => {
               </VTooltip>
               <span v-else>{{ vehicle.comments }}</span>
             </td>
-            <td class="text-center text-wrap d-flex justify-center align-center" style="width: 120px;" v-if="isColVisible('state')"> 
+            <td class="text-center text-wrap d-flex justify-center align-center" style="min-width: 120px;" v-if="isColVisible('state')"> 
               <div
                 class="status-chip"
                 :class="`status-chip-${resolveStatus(vehicle.state.id)?.class}`"
@@ -1786,7 +1778,8 @@ onBeforeUnmount(() => {
       <VCardText class="dialog-title-box">
         <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
         <div class="dialog-title">
-          Radera fordon från lager?
+          Flytta fordon till papperskorgen
+          
         </div>
       </VCardText>
       <VCardText class="dialog-text">
@@ -1801,7 +1794,7 @@ onBeforeUnmount(() => {
             Avbryt
         </VBtn>
         <VBtn class="btn-gradient" @click="reviewAgreements">
-            Ja, radera posten
+            Ja, flytta till papperskorgen
         </VBtn>
       </VCardText>
     </VCard>
@@ -1829,11 +1822,14 @@ onBeforeUnmount(() => {
         <VIcon size="72" icon="custom-vehicle-exist" />
       </VCardText>
       <VCardText class="dialog-title-box justify-center">
-        <div class="dialog-title text-center">Varning: Detta kan inte ångras</div>
+        <div class="dialog-title text-center">Varning: Fordonet har kopplade avtal</div>
       </VCardText>
-      <VCardText class="dialog-text text-center">
-        Bilen du försöker ta bort har aktiva eller sparade avtal kopplade till sig. 
-        Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort.
+      <VCardText class="dialog-text text-start">
+        Fordonet du försöker ta bort har aktiva eller sparade avtal kopplade till sig. 
+        Om du fortsätter flyttas både fordonet och samtliga kopplade avtal till papperskorgen. <br><br>
+        
+        Du kan återställa dem inom 30 dagar. 
+        Därefter raderas de permanent och åtgärden kan inte ångras.
       </VCardText>
       <VCardText v-if="vehicleAgreements.length" class="dialog-text mt-4">
         <div class="font-weight-medium mb-2">Avtal kopplade till fordonet:</div>
@@ -1868,7 +1864,7 @@ onBeforeUnmount(() => {
           class="btn-gradient" 
           @click="removeVehicle(selectedVehicle)"
         >
-          Fortsätt ändå
+          Flytta till papperskorgen
         </VBtn>
       </VCardText>
     </VCard>

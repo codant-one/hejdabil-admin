@@ -7,6 +7,7 @@ import { excelParser } from '@/plugins/csv/excelParser'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
 import { emailValidator } from '@/@core/utils/validators'
 import { openOrDownloadFile } from '@/composables/useFileDownload'
+import { resolveBillingStatus as resolveStatus } from '@/@core/utils/status'
 import PresetAvatarImage from "@/components/common/PresetAvatarImage.vue";
 import refreshAvatar from "@/assets/images/avatars/refresh-2.svg";
 import ExportDateMenu from '@/components/common/ExportDateMenu.vue'
@@ -71,6 +72,7 @@ const emit = defineEmits([
 ])
 
 const isConfirmSendMailVisible = ref(false);
+const isConfirmSendReminderVisible = ref(false)
 const email = ref(null);
 
 const isEditAddressDialogVisible = ref(false)
@@ -243,6 +245,36 @@ const send = (billingData) => {
   selectedBilling.value = { ...billingData };
   email.value = props.customerData.user.email ?? '';
 };
+
+const sendReminder = billing => {
+  selectedBilling.value = { ...billing }
+  isConfirmSendReminderVisible.value = true
+}
+
+const reminder = async () => {
+  isConfirmSendReminderVisible.value = false
+  emit('loading', true)
+
+  try {
+    const response = await supplierInvoices.reminder(selectedBilling.value.id)
+    advisor.value = {
+      type: response.data.success ? 'success' : 'error',
+      message: response.data.success
+        ? 'Påminnelsen har lagts i kö för att skickas.'
+        : response.data.message,
+      show: true,
+    }
+  } catch (error) {
+    advisor.value = {
+      type: 'error',
+      message: error.response?.data?.message || error.message,
+      show: true,
+    }
+  } finally {
+    emit('loading', false)
+    emit('alert', { value: advisor.value })
+  }
+}
 
 const sendBilling = async () => {
 
@@ -420,17 +452,6 @@ const kreditera = async () => {
   } finally {
     emit("loading", false);
   }
-}
-
-const resolveStatus = state_id => {
-  if (state_id === 4)
-    return { class: 'pending' }
-  if (state_id === 7)
-    return { class: 'success' }
-  if (state_id === 8)
-    return { class: 'error' }
-  if (state_id === 9)
-    return { class: 'error' }
 }
 
 const toYmd = value => {
@@ -1062,6 +1083,15 @@ const downloadCSV = async () => {
                     </template>
                     <VListItemTitle>Redigera</VListItemTitle>
                   </VListItem>
+                  <VListItem
+                    v-if="$can('edit', 'suppliers') && billing.state_id === 8"
+                    @click="sendReminder(billing)"
+                  >
+                    <template #prepend>
+                      <VIcon icon="custom-alarm" size="24" class="me-2" />
+                    </template>
+                    <VListItemTitle>Påminnelse</VListItemTitle>
+                  </VListItem>
                   <VListItem @click="send(billing)">
                     <template #prepend>
                       <VIcon icon="custom-paper-plane" size="24" class="mr-2" />
@@ -1356,6 +1386,15 @@ const downloadCSV = async () => {
           </template>
           <VListItemTitle>Redigera</VListItemTitle>
         </VListItem>
+        <VListItem
+          v-if="$can('edit', 'suppliers') && selectedBillingForAction.state_id === 8"
+          @click="sendReminder(selectedBillingForAction); isMobileActionDialogVisible = false;"
+        >
+          <template #prepend>
+            <VIcon icon="custom-alarm" size="24" />
+          </template>
+          <VListItemTitle>Påminnelse</VListItemTitle>
+        </VListItem>
         <VListItem @click="send(selectedBillingForAction); isMobileActionDialogVisible = false;">
           <template #prepend>
             <VIcon icon="custom-paper-plane" size="24" class="mr-2" />
@@ -1475,6 +1514,30 @@ const downloadCSV = async () => {
           Avbryt
         </VBtn>
         <VBtn class="btn-gradient" @click="updateState"> Acceptera </VBtn>
+      </VCardText>
+    </VCard>
+  </VDialog>
+
+  <VDialog
+    v-model="isConfirmSendReminderVisible"
+    persistent
+    class="action-dialog"
+  >
+    <VBtn icon class="btn-white close-btn" @click="isConfirmSendReminderVisible = false">
+      <VIcon size="16" icon="custom-close" />
+    </VBtn>
+    <VCard>
+      <VCardText class="dialog-title-box">
+        <VIcon size="32" icon="custom-alarm" class="action-icon" />
+        <div class="dialog-title">Skicka påminnelse via e-post</div>
+      </VCardText>
+      <VCardText class="dialog-text">
+        Vill du skicka ett påminnelsemeddelande för faktura
+        <strong>#{{ selectedBilling.invoice_id }}</strong>?
+      </VCardText>
+      <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
+        <VBtn class="btn-light" @click="isConfirmSendReminderVisible = false">Avbryt</VBtn>
+        <VBtn class="btn-gradient" @click="reminder">Skicka</VBtn>
       </VCardText>
     </VCard>
   </VDialog>

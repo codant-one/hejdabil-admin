@@ -51,7 +51,8 @@ use App\Http\Controllers\{
     AlertController,
     HelpCategoryController,
     HelpVideoController,
-    HelpCenterController
+    HelpCenterController,
+    ArchivedContactController
 };
 
 use App\Http\Controllers\Services\{
@@ -143,6 +144,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
     Route::apiResource('help-categories', HelpCategoryController::class);
     Route::apiResource('help-videos', HelpVideoController::class);
     Route::apiResource('help-center', HelpCenterController::class)->only(['index']);
+    Route::apiResource('contacts', ArchivedContactController::class);
 
     /* DASHBOARD */
     Route::group(['prefix' => 'dashboard'], function () {
@@ -218,6 +220,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
         Route::post('/replaceFile/{id}', [SupplierInvoiceController::class, 'replaceFile']);
         Route::get('/data/all', [SupplierInvoiceController::class, 'all']);
         Route::post('/sendBilling/{id}', [SupplierInvoiceController::class, 'sendBilling']);
+        Route::post('/reminder/{id}', [SupplierInvoiceController::class, 'reminder']);
     });
 
     //Suppliers
@@ -333,6 +336,7 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
 
     //Agreement
     Route::group(['prefix' => 'agreements'], function () {
+        Route::post('/{id}/link-payout', [AgreementController::class, 'linkPayout']);
         Route::get('/info/all', [AgreementController::class, 'info']);
         Route::post('/sendMails/{id}', [AgreementController::class, 'sendMails']);
         Route::post('/sendSms/{id}', [AgreementController::class, 'sendSms']);
@@ -384,6 +388,10 @@ Route::group(['middleware' => ['cors','jwt','idle','subscription.readonly','thro
         Route::post('trash/restore/{id}', [ActivitiesController::class, 'restoreItem'])->name('activities.trash.restore');
         Route::delete('trash/empty', [ActivitiesController::class, 'emptyTrash'])->name('activities.trash.empty');
     });
+
+    //Contacts Files
+    Route::get('archived-contacts/{id}/files', [ArchivedContactController::class, 'files']);
+    Route::post('archived-contacts/downloadZip', [ArchivedContactController::class, 'downloadZip']);
 });
 
 //Public Endpoints

@@ -73,6 +73,7 @@ class VehicleRequest extends FormRequest
     {
         $feedback = 'params_validation_failed';
         $redirect = null;
+        $purchaseAgreement = null;
 
         if ($validator->errors()->has('reg_num') && $this->reg_num) {
             $isSupplier = auth()->check() && auth()->user()->getRoleNames()[0] === 'Supplier';
@@ -105,6 +106,16 @@ class VehicleRequest extends FormRequest
                 $validator->errors()->add('reg_num', $message);
                 $feedback = 'vehicle_already_exists';
                 $redirect = $existing->state_id === 10 ? 'dashboard-admin-stock' : ($existing->state_id === 12 ? 'dashboard-admin-sold' : null);
+
+                if ($this->filled('payout_id') && (int) $this->agreement_type_id === 2 && (int) $existing->state_id === 10
+                    && $existing->payout_id === null) {
+                    $purchaseAgreement = $existing->agreement_purchase()
+                        ->where('agreement_type_id', 2)
+                        ->where('supplier_id', $supplierId)
+                        ->whereNull('payout_id')
+                        ->whereHas('vehicle_client', fn ($query) => $query->where('vehicle_id', $existing->id))
+                        ->first(['id', 'agreement_id']);
+                }
             }
         }
 
@@ -112,7 +123,8 @@ class VehicleRequest extends FormRequest
             'success' => false,
             'feedback' => $feedback,
             'redirect' => $redirect,
-            'message' => implode (', ', $validator->errors()->all())
+            'message' => implode (', ', $validator->errors()->all()),
+            'purchase_agreement' => $purchaseAgreement,
         ], 400));
     }
 

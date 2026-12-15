@@ -4,7 +4,7 @@
     @include('pdfs.shared.fonts')
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Fakturamall</title>
+        <title>{{ $documentTitle ?? 'Fakturamall' }}</title>
     </head>
     <style>
 
@@ -446,9 +446,9 @@
                                             <div style="text-align: left;">
                                                 <span class="m-0 faktura">
                                                     {{
-                                                        $billing->state_id === 9
+                                                        $documentHeading ?? ($billing->state_id === 9
                                                             ? 'KREDIT FAKTURA'
-                                                            : ($billing->payment_terms === '0 dagar netto' ? 'KONTANT FAKTURA' : 'FAKTURA')
+                                                            : ($billing->payment_terms === '0 dagar netto' ? 'KONTANT FAKTURA' : 'FAKTURA'))
                                                     }}
                                                 </span>
                                             </div>

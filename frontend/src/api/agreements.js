@@ -10,6 +10,10 @@ class Agreements {
         return axios.post('/agreements', data)
     }
 
+    linkPayout(id, payoutId) {
+        return axios.post(`/agreements/${id}/link-payout`, { payout_id: payoutId })
+    }
+
     show(id) {
         return axios.get(`/agreements/${id}`)
     }

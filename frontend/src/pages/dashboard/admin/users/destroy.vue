@@ -19,6 +19,7 @@ const emit = defineEmits([
   'data'
 ])
 
+const { width: windowWidth } = useWindowSize();
 const usersStores = useUsersStores()
 
 const advisor = ref({
@@ -75,13 +76,14 @@ const deleteUser = function() {
   <!-- DIALOG -->
   <VDialog
     :model-value="props.isDrawerOpen"
+    :width="windowWidth < 1024 ? '' : 550"
     persistent
     class="action-dialog"
     >
     <!-- Dialog close btn -->
     <VBtn
       icon
-      class="btn-white close-btn"
+      class="btn-transparent close-btn"
       @click="closeUserDeleteDialog"
     >
       <VIcon size="16" icon="custom-close" />
@@ -92,12 +94,13 @@ const deleteUser = function() {
       <VCardText class="dialog-title-box">
         <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
         <div class="dialog-title">
-          Ta bort användare 
+          Flytta användare till papperskorgen?
         </div>
       </VCardText>
 
       <VCardText class="dialog-text">
-        Är du säker att du vill ta bort användaren <strong>{{ user.email }}</strong>?
+        Du är på väg att flytta användaren <strong>{{ user.email }}</strong> till papperskorgen.
+        Du kan återställa användaren inom 30 dagar. Därefter raderas användaren permanent och åtgärden kan inte ångras.
       </VCardText>
 
       <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
@@ -107,7 +110,7 @@ const deleteUser = function() {
             Avbryt
         </VBtn>
         <VBtn class="btn-gradient" @click="deleteUser">
-          Radera
+          Ja, flytta till papperskorgen
         </VBtn>
       </VCardText>
     </VCard>

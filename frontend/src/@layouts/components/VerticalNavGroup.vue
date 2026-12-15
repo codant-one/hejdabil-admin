@@ -152,7 +152,6 @@ watch(isVerticalNavMini(windowWidth, isVerticalNavHovered), val => {
       <ul
         v-show="isGroupOpen"
         class="nav-group-children"
-        style="padding-left: 16px;"
       >
         <Component
           :is="'children' in child ? 'VerticalNavGroup' : VerticalNavLink"
@@ -167,6 +166,10 @@ watch(isVerticalNavMini(windowWidth, isVerticalNavHovered), val => {
 
 <style lang="scss">
 .layout-vertical-nav {
+  .nav-group-children {
+    padding-inline-start: 16px;
+  }
+
   .nav-group {
     &-label {
       display: flex;

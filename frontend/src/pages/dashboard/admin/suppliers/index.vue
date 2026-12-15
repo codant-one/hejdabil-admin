@@ -8,6 +8,7 @@ import { useConfigsStores } from '@/stores/useConfigs';
 import { excelParser } from '@/plugins/csv/excelParser'
 import { themeConfig } from '@themeConfig'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate';
+import { resolveActiveStatus as resolveStatus } from '@/@core/utils/status'
 import companyAvatar from "@/assets/images/avatars/company.svg";
 import html2pdf from 'html2pdf.js';
 import router from '@/router'
@@ -188,13 +189,6 @@ watchEffect(registerEvents)
 
 function registerEvents() {
     emitter.on('cleanFilters', fetchData)
-}
-
-const resolveStatus = state_id => {
-  if (state_id === 2)
-    return { class: 'success' }
-  if (state_id === 1)
-    return { class: 'error' }
 }
 
 const editSupplier = supplierData => {

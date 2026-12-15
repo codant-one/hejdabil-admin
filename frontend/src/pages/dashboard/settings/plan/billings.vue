@@ -6,6 +6,7 @@ import { themeConfig } from '@themeConfig'
 import { excelParser } from '@/plugins/csv/excelParser'
 import { buildPdfTopHeader } from '@/@core/utils/pdfHeaderTemplate'
 import { openOrDownloadFile } from '@/composables/useFileDownload'
+import { resolveBillingStatus as resolveStatus } from '@/@core/utils/status'
 import ExportDateMenu from '@/components/common/ExportDateMenu.vue'
 import html2pdf from 'html2pdf.js'
 import router from "@/router";
@@ -367,17 +368,6 @@ const kreditera = async () => {
   } finally {
     emit("loading", false);
   }
-}
-
-const resolveStatus = state_id => {
-  if (state_id === 4)
-    return { class: 'pending' }
-  if (state_id === 7)
-    return { class: 'success' }
-  if (state_id === 8)
-    return { class: 'error' }
-  if (state_id === 9)
-    return { class: 'error' }
 }
 
 const toYmd = value => {

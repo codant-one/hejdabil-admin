@@ -14,12 +14,13 @@ import { formatDate, formatDateTime, formatDateYMD } from '@/@core/utils/formatt
 import { excelParser } from '@/plugins/csv/excelParser'
 import { useRoute } from 'vue-router'
 import { openOrDownloadFile } from '@/composables/useFileDownload'
+import { resolveSignatureStatus as resolveStatus } from '@/@core/utils/status'
+import { capPdfScale, usePdfPagination, usePdfSource } from '@/composables/usePdfSource'
 import logo from "@images/logos/bilflogg-logo.svg";
 import Toaster from "@/components/common/Toaster.vue";
 import VuePdfEmbed from '@/plugins/vuePdfEmbed'
 import PdfLoadState from '@/components/common/PdfLoadState.vue'
 import PdfPageNav from '@/components/common/PdfPageNav.vue'
-import { capPdfScale, usePdfPagination, usePdfSource } from '@/composables/usePdfSource'
 import LoadingOverlay from "@/components/common/LoadingOverlay.vue";
 import PresetAvatarImage from "@/components/common/PresetAvatarImage.vue";
 import AlertsList from '@/components/common/AlertsList.vue'
@@ -1319,63 +1320,6 @@ const updateStatus = (newStatus) => {
   filtreraMobile.value = false;
 };
 
-const resolveStatus = state => {
-  if (state === 'created')
-    return { 
-      name: 'Skapad',
-      class: 'info',
-      icon: 'custom-star'
-    }
-  if (state === 'sent')
-    return { 
-      name: 'Skickad',
-      class: 'success',
-      icon: 'custom-forward'
-    }
-  if (state === 'signed')
-    return { 
-      name: 'Signerad',
-      class: 'success',
-      icon: 'custom-signature'
-    }
-  if (state === 'pending')
-    return { 
-      name: 'Skapad',
-      class: 'info',
-      icon: 'custom-star'
-    }
-  if (state === 'delivered')
-    return { 
-      name: 'Levererad',
-      class: 'success',
-      icon: 'custom-check-mark-2'
-    }
-  if (state === 'reviewed')
-    return { 
-      name: 'Granskad',
-      class: 'info',
-      icon: 'custom-eye'
-    }
-  if (state === 'delivery_issues')
-    return { 
-      name: 'Leveransproblem',
-      class: 'pending',
-      icon: 'custom-risk'
-    }
-  if (state === 'failed')
-    return { 
-      name: 'Misslyckades',
-      class: 'error',
-      icon: 'custom-close'
-    }
-  if (state === 'cancelled')
-    return {
-      name: 'Annullerad',
-      class: 'error',
-      icon: 'custom-signature-off'
-    }
-}
-
 function resizeSectionToRemainingViewport() {
   const el = sectionEl.value;
   if (!el) return;
@@ -1976,6 +1920,7 @@ onBeforeUnmount(() => {
     <!-- 👉 Confirm Delete -->
     <VDialog
       v-model="isConfirmDeleteDialogVisible"
+      :width="windowWidth < 1024 ? '' : 550"
       persistent
       class="action-dialog"
     >
@@ -1991,11 +1936,11 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Är du säker på att du vill radera dokumentet?
+            Flytta dokument till papperskorgen?
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att flytta <strong>"{{ selectedDocument.title }}"</strong> till papperskorgen. 
+          Du är på väg att flytta <strong>{{ selectedDocument.title }}</strong> till papperskorgen. 
           Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
 
@@ -2003,7 +1948,7 @@ onBeforeUnmount(() => {
           <VBtn class="btn-light" @click="isConfirmDeleteDialogVisible = false">
             Avbryt
           </VBtn>
-          <VBtn class="btn-gradient" @click="removeDocument"> Ja, radera </VBtn>
+          <VBtn class="btn-gradient" @click="removeDocument"> Ja, flytta till papperskorgen </VBtn>
         </VCardText>
       </VCard>
     </VDialog>
@@ -2546,7 +2491,7 @@ onBeforeUnmount(() => {
                   class="snake-file-btn" 
                   @click="openTrackerPreview"
                 >
-                  <VIcon icon="custom-pdf-2" size="14" />
+                  <VIcon icon="custom-pdf-outlined" size="14" />
                   <span>{{ item.eventType === 'created' ? trackerDocument.file?.split('/').pop() : 'Signerad PDF' }}</span>
                 </div>
               </div>

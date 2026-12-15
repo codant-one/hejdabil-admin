@@ -589,12 +589,12 @@ onBeforeUnmount(() => {
         <VCardText class="dialog-title-box">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Ta bort roll
+            Flytta roll till papperskorgen?
           </div>
         </VCardText>
 
         <VCardText class="dialog-text">
-          Är du säker att du vill ta bort rollen <strong>{{ selectedRol.name }}</strong>?
+          Du är på väg att flytta rollen <strong>{{ selectedRol.name }}</strong> till papperskorgen.
         </VCardText>
 
         <VCardText class="d-flex justify-end gap-3 flex-wrap dialog-actions">
@@ -611,7 +611,7 @@ onBeforeUnmount(() => {
             :disabled="isDeleting"
             @click="removeRole"
           >
-            Radera
+            Ja, flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>

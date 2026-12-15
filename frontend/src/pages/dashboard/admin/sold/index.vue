@@ -340,6 +340,7 @@ const showVehicle = async (id, mobile = false) => {
 }
 
 const vehicleAgreements = ref([])
+const deleteVehicleAgreements = ref([])
 
 const showCancelSend = async vehicleData => {
   selectedVehicle.value = { ...vehicleData }
@@ -415,14 +416,23 @@ const selectBrand = brand => {
 
 const reviewAgreements = async () => {
   isConfirmDeleteDialogVisible.value = false
+  deleteVehicleAgreements.value = []
 
   let res = await vehiclesStores.getAgreements(selectedVehicle.value.id)
 
-  isConfirmWarningDeleteDialogVisible.value = res.data.data.has_agreement
+  deleteVehicleAgreements.value = res.data.data.agreements ?? []
+  const hasAgreements = res.data.data.has_agreement || deleteVehicleAgreements.value.length > 0
 
-  if (!res.data.data.has_agreement) {
+  isConfirmWarningDeleteDialogVisible.value = hasAgreements
+
+  if (!hasAgreements) {
     removeVehicle()
   }
+}
+
+const openDeleteAgreement = agreementData => {
+  isConfirmWarningDeleteDialogVisible.value = false
+  seeAgreement(agreementData)
 }
 
 const removeVehicle = async () => {
@@ -1509,7 +1519,7 @@ onBeforeUnmount(() => {
 
       <VBtn
         icon
-        class="btn-white close-btn"
+        class="btn-transparent close-btn"
         @click="isConfirmDeleteDialogVisible = !isConfirmDeleteDialogVisible"
       >
         <VIcon size="16" icon="custom-close" />
@@ -1517,14 +1527,14 @@ onBeforeUnmount(() => {
 
       <!-- Dialog Content -->
       <VCard>
-        <VCardText class="dialog-title-box">
+        <VCardText class="dialog-title-box gap-1">
           <VIcon size="32" icon="custom-filled-waste" class="action-icon" />
           <div class="dialog-title">
-            Radera sålt fordon?
+            Flytta fordon till papperskorgen?
           </div>
         </VCardText>
         <VCardText class="dialog-text">
-          Du är på väg att flytta <strong>"{{ selectedVehicle.reg_num }}"</strong> från 
+          Du är på väg att flytta <strong>{{ selectedVehicle.reg_num }}</strong> från 
           din försäljningshistorik till papperskorgen. 
           Händelsen loggas och objektet kan återställas vid behov.
         </VCardText>
@@ -1533,7 +1543,7 @@ onBeforeUnmount(() => {
           <VBtn class="btn-light" @click="isConfirmDeleteDialogVisible = false">
             Avbryt
           </VBtn>
-          <VBtn class="btn-gradient" @click="reviewAgreements"> Ja, radera posten</VBtn>
+          <VBtn class="btn-gradient" @click="reviewAgreements"> Ja, flytta till papperskorgen</VBtn>
         </VCardText>
       </VCard>
     </VDialog>
@@ -1560,11 +1570,35 @@ onBeforeUnmount(() => {
           <VIcon size="72" icon="custom-vehicle-exist" />
         </VCardText>
         <VCardText class="dialog-title-box justify-center">
-          <div class="dialog-title text-center">Varning: Detta kan inte ångras</div>
+          <div class="dialog-title text-center">Varning: Det sålda fordonet har kopplade avtal</div>
         </VCardText>
-        <VCardText class="dialog-text text-center">
-          Bilen du försöker ta bort har aktiva eller sparade avtal kopplade till sig. 
-          Om du fortsätter kommer både bilen och alla relaterade avtal att tas bort.
+        <VCardText class="dialog-text text-start">
+          Fordonet du försöker ta bort har aktiva eller sparade avtal kopplade till sig. 
+          Om du fortsätter flyttas både fordonet och samtliga kopplade avtal till papperskorgen. <br><br>
+          Du kan återställa dem inom 30 dagar. 
+          Därefter raderas de permanent och åtgärden kan inte ångras.
+        </VCardText>
+        <VCardText v-if="deleteVehicleAgreements.length" class="dialog-text mt-4">
+          <div class="font-weight-medium mb-2">Avtal kopplade till fordonet:</div>
+          <div style="max-height: 200px; overflow-y: auto;">
+            <div
+              v-for="agreement in deleteVehicleAgreements"
+              :key="agreement.id"
+              class="d-flex justify-space-between gap-3 py-1"
+            >
+              <span>
+                {{ agreement.type }}{{ agreement.is_interchange ? ' (inbytesfordon)' : '' }}
+              </span>
+              <span
+                v-if="$can('view', 'agreements')"
+                class="font-weight-medium cursor-pointer text-aqua"
+                @click="openDeleteAgreement(agreement)"
+              >
+                #{{ agreement.number }}
+              </span>
+              <span v-else class="font-weight-medium">#{{ agreement.number }}</span>
+            </div>
+          </div>
         </VCardText>
         <VCardText class="d-flex justify-center gap-3 flex-wrap dialog-actions">
           <VBtn 
@@ -1577,7 +1611,7 @@ onBeforeUnmount(() => {
             class="btn-gradient" 
             @click="removeVehicle(selectedVehicle)"
           >
-            Fortsätt ändå
+            Flytta till papperskorgen
           </VBtn>
         </VCardText>
       </VCard>
