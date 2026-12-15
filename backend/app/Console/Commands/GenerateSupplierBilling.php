@@ -5,8 +5,12 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Symfony\Component\Mailer\Transport\FailoverTransport;
+use Symfony\Component\Mailer\Transport\RoundRobinTransport;
+use Symfony\Component\Mailer\Transport\TransportInterface;
 
 use App\Events\UserNotificationEvent;
 
@@ -206,8 +210,8 @@ class GenerateSupplierBilling extends Command
                     'supplier_id' => $supplier->id,
                     'state_id' => 4,
                     'billing_period' => $billingPeriod,
-                    'is_sent' => 1,
-                    'sent_at' => Carbon::now(),
+                    'is_sent' => 0,
+                    'sent_at' => null,
                     'invoice_id' => $invoiceId,
                     'invoice_date' => Carbon::now(),
                     'due_date' => Carbon::now()->addDays(10),
@@ -232,9 +236,38 @@ class GenerateSupplierBilling extends Command
                 $this->generatePdf($billing);
                 $this->sendNotification($billing);
 
-                if (env('APP_ENV') === 'production') {
-                    $this->sendEmail($billing);
-                }
+                DB::afterCommit(function () use ($billing) {
+                    $context = [
+                        'billing_id' => $billing->id,
+                        'supplier_id' => $billing->supplier_id,
+                    ];
+
+                    try {
+                        if (!app()->environment(['staging', 'production'])) {
+                            Log::warning('Supplier invoice email skipped', $context + [
+                                'reason' => 'Environment is not staging or production',
+                                'environment' => app()->environment(),
+                            ]);
+
+                            return;
+                        }
+
+                        if ($this->sendEmail($billing)) {
+                            if (!$billing->update([
+                                'is_sent' => 1,
+                                'sent_at' => now(),
+                            ])) {
+                                Log::error('Supplier invoice email status update failed', $context + [
+                                    'reason' => 'Saving delivery status was cancelled',
+                                ]);
+                            }
+                        }
+                    } catch (\Throwable $e) {
+                        Log::error('Supplier invoice email processing failed', $context + [
+                            'reason' => $e->getMessage(),
+                        ]);
+                    }
+                });
             }
 
             return $createdAny;
@@ -483,12 +516,41 @@ class GenerateSupplierBilling extends Command
         Event::dispatch($evento);
     }
 
-    private function sendEmail(SupplierInvoice $billing): void
+    private function sendEmail(SupplierInvoice $billing): bool
     {
+        $context = [
+            'billing_id' => $billing->id,
+            'supplier_id' => $billing->supplier_id,
+        ];
         $billing = SupplierInvoice::with(['supplier.user'])->find($billing->id);
 
         if (!$billing || !$billing->supplier || !$billing->supplier->user || !$billing->supplier->user->email) {
-            return;
+            Log::warning('Supplier invoice email skipped', $context + [
+                'reason' => 'Missing invoice, supplier, user or recipient email',
+            ]);
+
+            return false;
+        }
+
+        $mailerName = config('mail.default');
+
+        if (in_array($mailerName, ['log', 'array'], true)) {
+            Log::warning('Supplier invoice email skipped', $context + [
+                'reason' => 'Default mailer does not deliver email',
+                'mailer' => $mailerName,
+            ]);
+
+            return false;
+        }
+
+        $attachmentPath = $billing->file ? storage_path('app/public/' . ltrim($billing->file, '/')) : null;
+
+        if (!$attachmentPath || !is_file($attachmentPath)) {
+            Log::warning('Supplier invoice email skipped', $context + [
+                'reason' => 'Invoice PDF attachment does not exist',
+            ]);
+
+            return false;
         }
 
         $configCompany = Config::getByKey('company') ?? ['value' => '[]'];
@@ -525,7 +587,6 @@ class GenerateSupplierBilling extends Command
         $logo = $company->logo ? asset('storage/' . $company->logo) : null;
 
         $userName = trim(($billing->supplier->user->name ?? '') . ' ' . ($billing->supplier->user->last_name ?? ''));
-        $attachmentPath = $billing->file ? storage_path('app/public/' . ltrim($billing->file, '/')) : null;
 
         $data = [
             'company' => $company,
@@ -539,20 +600,107 @@ class GenerateSupplierBilling extends Command
 
         $subject = 'Ny faktura tillgänglig';
 
-        \Mail::send(
-            'emails.invoices.suppliers',
-            $data,
-            function ($message) use ($billing, $attachmentPath, $subject) {
-                $message->from(env('MAIL_FROM_ADDRESS'), env('MAIL_FROM_NAME'));
-                $message->to($billing->supplier->user->email)->subject($subject);
+        try {
+            $mailer = Mail::mailer($mailerName);
+            $transportName = config("mail.mailers.{$mailerName}.transport");
 
-                if ($attachmentPath && is_file($attachmentPath)) {
+            if (in_array($transportName, ['log', 'array', 'failover', 'roundrobin'], true)) {
+                $transport = $this->deliveryTransport($mailerName);
+
+                if (!$transport) {
+                    Log::warning('Supplier invoice email skipped', $context + [
+                        'reason' => 'Mailer has no delivering transports',
+                        'mailer' => $mailerName,
+                    ]);
+
+                    return false;
+                }
+
+                $mailer = clone $mailer;
+                $mailer->setSymfonyTransport($transport);
+            }
+
+            $sentMessage = $mailer->send(
+                'emails.invoices.suppliers',
+                $data,
+                function ($message) use ($billing, $attachmentPath, $subject) {
+                    $message->from(config('mail.from.address'), config('mail.from.name'));
+                    $message->to($billing->supplier->user->email)->subject($subject);
                     $message->attach($attachmentPath, [
                         'as' => \Illuminate\Support\Str::of($billing->file)->afterLast('/'),
                         'mime' => 'application/pdf',
                     ]);
                 }
+            );
+
+            if (version_compare(app()->version(), '9.0.0', '<')) {
+                if (!empty($mailer->failures())) {
+                    Log::warning('Supplier invoice email failed', $context + [
+                        'reason' => 'Mail transport reported rejected recipients',
+                    ]);
+
+                    return false;
+                }
+            } elseif (!$sentMessage) {
+                Log::warning('Supplier invoice email failed', $context + [
+                    'reason' => 'Mail transport did not confirm message acceptance',
+                ]);
+
+                return false;
             }
-        );
+        } catch (\Throwable $e) {
+            Log::error('Supplier invoice email failed', $context + [
+                'reason' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+
+        Log::info('Supplier invoice email accepted by mail transport', $context + [
+            'reason' => 'Message accepted for delivery',
+            'mailer' => $mailerName,
+        ]);
+
+        return true;
+    }
+
+    private function deliveryTransport(string $mailerName, array $parents = []): ?TransportInterface
+    {
+        if (in_array($mailerName, $parents, true)) {
+            throw new \RuntimeException('Circular mailer configuration: ' . $mailerName);
+        }
+
+        $config = config("mail.mailers.{$mailerName}");
+
+        if (!is_array($config) || empty($config['transport'])) {
+            throw new \RuntimeException('Invalid mailer configuration: ' . $mailerName);
+        }
+
+        if (in_array($config['transport'], ['log', 'array'], true)) {
+            return null;
+        }
+
+        if (!in_array($config['transport'], ['failover', 'roundrobin'], true)) {
+            return Mail::createSymfonyTransport($config);
+        }
+
+        $parents[] = $mailerName;
+        $transports = [];
+
+        foreach ($config['mailers'] ?? [] as $childMailer) {
+            $transport = $this->deliveryTransport($childMailer, $parents);
+
+            if ($transport) {
+                $transports[] = $transport;
+            }
+        }
+
+        if (!$transports) {
+            return null;
+        }
+
+        return $config['transport'] === 'failover'
+            ? new FailoverTransport($transports)
+            : new RoundRobinTransport($transports);
     }
 }
