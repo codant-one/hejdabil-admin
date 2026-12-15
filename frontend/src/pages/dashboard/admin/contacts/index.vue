@@ -381,7 +381,8 @@ onBeforeUnmount(() => {
         <VAvatar
           size="38"
           variant="flat"
-          class="border-0 bg-white"
+          color="#FFFFFF"
+          class="border-0"
           @click="fetchData(true)"
         >
           <VIcon icon="custom-chevron-left-timer" size="20" />
@@ -397,7 +398,8 @@ onBeforeUnmount(() => {
         <VAvatar
           size="38"
           variant="flat"
-          class="border-0 bg-white"
+          color="#FFFFFF"
+          class="border-0"
           @click="selectedContactType = {}; showSelectedContact=true "
         >
           <VIcon icon="custom-chevron-left-timer" size="20" />
@@ -439,7 +441,7 @@ onBeforeUnmount(() => {
             <!-- 👉 order  -->
             <VBtn
               v-if="hasLoaded"
-              class="btn-transparent px-3"
+              class="btn-transparent px-3 my-1"
               @click="order = order === 'asc' ? 'desc' : 'asc'"
             >
               <VIcon icon="custom-sort" size="17" color="#6E9383"/>
