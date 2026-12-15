@@ -1188,7 +1188,11 @@ onBeforeUnmount(() => {
 
   @media (max-width: 1023px) {
     .contacts-card {
-      padding-bottom: calc(88px + var(--safe-area-bottom, 0px)) !important;
+      padding-bottom: calc(60px + var(--safe-area-bottom, 0px)) !important;
+      background-image: linear-gradient(#FFFFFF, #FFFFFF);
+      background-repeat: no-repeat;
+      background-position: bottom;
+      background-size: 100% calc(88px + var(--safe-area-bottom, 0px));
     }
   }
 
